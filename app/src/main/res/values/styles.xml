@@ -1,0 +1,20 @@
+<resources>
+    <style name="AppTheme" parent="AppThemeBase" />
+
+    <style name="AppThemeBase" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@color/screen</item>
+        <item name="android:statusBarColor">@color/screen</item>
+        <item name="android:navigationBarColor">@color/ink</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <color name="screen">#F5F4EF</color>
+    <color name="card">#FFFFFF</color>
+    <color name="ink">#202C27</color>
+    <color name="muted">#52635B</color>
+    <color name="accent">#22634D</color>
+
+    <item name="task_title" type="id" />
+    <item name="task_row" type="id" />
+</resources>
