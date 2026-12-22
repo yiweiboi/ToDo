@@ -262,7 +262,7 @@ public class TodayWorkflowTest {
     }
 
     @Test
-    public void futureDeadlineShowsActualCompletionAfterFinishingEarly() {
+    public void futureDueDateShowsCompletionDateAfterEarlyCompletion() {
         LocalDate today = LocalDate.now();
         LocalDate due = today.plusDays(2);
         DateTimeFormatter dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM);

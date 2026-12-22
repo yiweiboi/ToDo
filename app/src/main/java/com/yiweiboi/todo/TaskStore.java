@@ -43,7 +43,7 @@ final class TaskStore extends SQLiteOpenHelper {
         String[] selectionArgs = future ? new String[]{date, date} : new String[]{date, date, date};
         List<Task> tasks = new ArrayList<>();
         try (Cursor rows = getReadableDatabase().query("tasks",
-                new String[]{"id", "title", "start_date", "completion_date", "due_date"},
+                new String[]{"id", "title", "start_date", "due_date", "completion_date"},
                 selection, selectionArgs,
                 null, null, "id DESC")) {
             while (rows.moveToNext()) {
@@ -57,8 +57,9 @@ final class TaskStore extends SQLiteOpenHelper {
     }
 
     DateUpdate add(String title, LocalDate startDate, LocalDate dueDate) {
-        if (dueDate != null && dueDate.isBefore(startDate)) {
-            return DateUpdate.DUE_BEFORE_START;
+        DateUpdate validation = validateDateOrder(startDate, dueDate, null);
+        if (validation != DateUpdate.SAVED) {
+            return validation;
         }
         ContentValues values = taskDates(startDate, dueDate);
         values.put("title", title);
@@ -76,11 +77,9 @@ final class TaskStore extends SQLiteOpenHelper {
 
     DateUpdate updateDates(long id, LocalDate startDate, LocalDate dueDate,
                            LocalDate completionDate, LocalDate today) {
-        if (dueDate != null && dueDate.isBefore(startDate)) {
-            return DateUpdate.DUE_BEFORE_START;
-        }
-        if (completionDate != null && completionDate.isBefore(startDate)) {
-            return DateUpdate.COMPLETION_BEFORE_START;
+        DateUpdate validation = validateDateOrder(startDate, dueDate, completionDate);
+        if (validation != DateUpdate.SAVED) {
+            return validation;
         }
         if (completionDate != null && completionDate.isAfter(today)) {
             return DateUpdate.COMPLETION_IN_FUTURE;
@@ -88,6 +87,17 @@ final class TaskStore extends SQLiteOpenHelper {
         ContentValues values = taskDates(startDate, dueDate);
         values.put("completion_date", completionDate == null ? null : completionDate.toString());
         updateTask(id, values);
+        return DateUpdate.SAVED;
+    }
+
+    private DateUpdate validateDateOrder(LocalDate startDate, LocalDate dueDate,
+                                         LocalDate completionDate) {
+        if (dueDate != null && dueDate.isBefore(startDate)) {
+            return DateUpdate.DUE_BEFORE_START;
+        }
+        if (completionDate != null && completionDate.isBefore(startDate)) {
+            return DateUpdate.COMPLETION_BEFORE_START;
+        }
         return DateUpdate.SAVED;
     }
 
@@ -122,8 +132,8 @@ final class TaskStore extends SQLiteOpenHelper {
         COMPLETED_LATE
     }
 
-    record Task(long id, String title, LocalDate startDate, LocalDate completionDate,
-                LocalDate dueDate) {
+    record Task(long id, String title, LocalDate startDate, LocalDate dueDate,
+                LocalDate completionDate) {
         boolean isCompleteAsOf(LocalDate day) {
             return completionDate != null && !completionDate.isAfter(day);
         }
