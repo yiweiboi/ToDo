@@ -106,11 +106,11 @@ public final class MainActivity extends Activity {
             addSpaced(page, label(getString(R.string.no_tasks), 16, R.color.muted, false), 12);
         }
         for (TaskStore.Task task : records) {
-            addSpaced(page, taskRow(task, day, today), 12);
+            addSpaced(page, taskRow(task, day, isToday), 12);
         }
     }
 
-    private View taskRow(TaskStore.Task task, LocalDate day, LocalDate today) {
+    private View taskRow(TaskStore.Task task, LocalDate day, boolean isToday) {
         LinearLayout row = new LinearLayout(this);
         row.setId(R.id.task_row);
         row.setOrientation(LinearLayout.VERTICAL);
@@ -121,7 +121,7 @@ public final class MainActivity extends Activity {
         row.setBackground(background);
 
         row.addView(label(task.title(), 18, R.color.ink, true));
-        boolean completed = task.completedOn(day);
+        boolean completed = task.isCompleteAsOf(day);
         addSpaced(row, label(getString(completed ? R.string.completed : R.string.incomplete),
                 15, completed ? R.color.accent : R.color.muted, true), 4);
         addSpaced(row, label(getString(R.string.start_date, format(task.startDate())),
@@ -129,7 +129,7 @@ public final class MainActivity extends Activity {
         if (task.completionDate() != null) {
             row.addView(label(getString(R.string.completion_date, format(task.completionDate())),
                     14, R.color.muted, false));
-        } else if (!task.startDate().isAfter(today)) {
+        } else if (isToday) {
             addSpaced(row, button(R.string.mark_complete, view -> {
                 tasks.complete(task.id(), LocalDate.now());
                 showDay();

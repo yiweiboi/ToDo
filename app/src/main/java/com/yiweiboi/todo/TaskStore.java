@@ -64,7 +64,7 @@ final class TaskStore extends SQLiteOpenHelper {
     }
 
     record Task(long id, String title, LocalDate startDate, LocalDate completionDate) {
-        boolean completedOn(LocalDate day) {
+        boolean isCompleteAsOf(LocalDate day) {
             return completionDate != null && !completionDate.isAfter(day);
         }
     }
