@@ -6,7 +6,9 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -69,12 +71,16 @@ final class TodoStore extends SQLiteOpenHelper {
         saveEntry("daily_entries", day, body);
     }
 
-    String weeklyEntry(LocalDate monday) {
-        return entry("weekly_entries", monday);
+    static LocalDate startOfWeek(LocalDate day) {
+        return day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
     }
 
-    void saveWeeklyEntry(LocalDate monday, String body) {
-        saveEntry("weekly_entries", monday, body);
+    String weeklyEntry(LocalDate day) {
+        return entry("weekly_entries", startOfWeek(day));
+    }
+
+    void saveWeeklyEntry(LocalDate day, String body) {
+        saveEntry("weekly_entries", startOfWeek(day), body);
     }
 
     private String entry(String table, LocalDate day) {

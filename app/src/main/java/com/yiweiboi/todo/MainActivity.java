@@ -28,11 +28,9 @@ import android.widget.TextView;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
-import java.time.temporal.TemporalAdjusters;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -45,6 +43,7 @@ public final class MainActivity extends Activity {
     private TodoStore store;
     private ScrollView scroll;
     private LinearLayout page;
+    private ScrollView weeklyHeaderScroll;
     private LinearLayout weeklyHeader;
     private LocalDate selectedDay;
     private LocalDate weekStart;
@@ -72,8 +71,21 @@ public final class MainActivity extends Activity {
         weeklyHeader = new LinearLayout(this);
         weeklyHeader.setOrientation(LinearLayout.VERTICAL);
         weeklyHeader.setPadding(dp(20), dp(12), dp(20), 0);
-        weeklyHeader.setVisibility(View.GONE);
-        screen.addView(weeklyHeader);
+        weeklyHeaderScroll = new ScrollView(this) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                if (MeasureSpec.getMode(heightSpec) == MeasureSpec.AT_MOST) {
+                    // Leave room to expand days when the keyboard or a small window limits height.
+                    int editorLimit = MeasureSpec.getSize(heightSpec) * 3 / 5;
+                    heightSpec = MeasureSpec.makeMeasureSpec(editorLimit, MeasureSpec.AT_MOST);
+                }
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        weeklyHeaderScroll.addView(weeklyHeader);
+        weeklyHeaderScroll.setVisibility(View.GONE);
+        screen.addView(weeklyHeaderScroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -139,6 +151,7 @@ public final class MainActivity extends Activity {
     protected void onDestroy() {
         unregisterWeeklyBack();
         if (dailyEntryEditor != null) {
+            dailyEntryEditor.setOnDismissListener(null);
             dailyEntryEditor.dismiss();
         }
         store.close();
@@ -177,8 +190,7 @@ public final class MainActivity extends Activity {
                 addSpaced(page, preview, 6);
             }
         }
-        addSpaced(page, button(R.string.weekly_entry, view ->
-                showWeeklyEntry(day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)))), 6);
+        addSpaced(page, button(R.string.weekly_entry, view -> showWeeklyEntry(day)), 6);
 
         TextView tasksHeading = label(getString(R.string.tasks), 23, R.color.ink, true);
         if (Build.VERSION.SDK_INT >= 28) {
@@ -233,9 +245,11 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
 
-    private void showWeeklyEntry(LocalDate monday) {
+    private void showWeeklyEntry(LocalDate day) {
+        LocalDate monday = TodoStore.startOfWeek(day);
         weekStart = monday;
-        weeklyHeader.setVisibility(View.VISIBLE);
+        weeklyHeaderScroll.setVisibility(View.VISIBLE);
+        weeklyHeaderScroll.scrollTo(0, 0);
         weeklyHeader.addView(button(R.string.back_to_day, view -> closeWeeklyEntry()));
         TextView heading = label(getString(R.string.weekly_entry), 26, R.color.ink, true);
         if (Build.VERSION.SDK_INT >= 28) {
@@ -259,41 +273,36 @@ public final class MainActivity extends Activity {
         page.removeAllViews();
         for (int offset = 0; offset < 7; offset++) {
             LocalDate day = weekStart.plusDays(offset);
-            String dateLabel = format(day, FormatStyle.FULL);
             LinearLayout details = new LinearLayout(this);
             details.setOrientation(LinearLayout.VERTICAL);
             Button toggle = button(R.string.show_review_day, null);
             toggle.setOnClickListener(view -> {
-                if (expandedDays.remove(day)) {
-                    details.removeAllViews();
-                    details.setVisibility(View.GONE);
-                    toggle.setText(getString(R.string.show_review_day, dateLabel));
-                } else {
+                if (!expandedDays.remove(day)) {
                     expandedDays.add(day);
-                    showReviewDay(details, day);
-                    toggle.setText(getString(R.string.hide_review_day, dateLabel));
                 }
+                renderReviewDay(day, toggle, details);
             });
-            boolean expanded = expandedDays.contains(day);
-            toggle.setText(getString(expanded ? R.string.hide_review_day : R.string.show_review_day,
-                    dateLabel));
-            details.setVisibility(expanded ? View.VISIBLE : View.GONE);
-            if (expanded) {
-                showReviewDay(details, day);
-            }
+            renderReviewDay(day, toggle, details);
             addSpaced(page, toggle, 6);
             page.addView(details);
         }
     }
 
-    private void showReviewDay(LinearLayout details, LocalDate day) {
+    private void renderReviewDay(LocalDate day, Button toggle, LinearLayout details) {
+        boolean expanded = expandedDays.contains(day);
+        toggle.setText(getString(expanded ? R.string.hide_review_day : R.string.show_review_day,
+                format(day, FormatStyle.FULL)));
+        details.removeAllViews();
+        details.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        if (!expanded) {
+            return;
+        }
         String body = store.dailyEntry(day);
         if (!body.isEmpty()) {
             addSpaced(details, label(getString(R.string.daily_entry), 16, R.color.ink, true), 6);
             addSpaced(details, label(body, 16, R.color.ink, false), 4);
         }
         addTasks(details, day, LocalDate.now(), false);
-        details.setVisibility(View.VISIBLE);
     }
 
     @Override
@@ -312,7 +321,7 @@ public final class MainActivity extends Activity {
         weekStart = null;
         expandedDays.clear();
         weeklyHeader.removeAllViews();
-        weeklyHeader.setVisibility(View.GONE);
+        weeklyHeaderScroll.setVisibility(View.GONE);
         showDay();
         scroll.scrollTo(0, 0);
     }

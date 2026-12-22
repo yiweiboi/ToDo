@@ -48,12 +48,12 @@ public class WeeklyEntryWorkflowTest {
             openWeek();
             onView(isAssignableFrom(EditText.class)).perform(replaceText(reflection), closeSoftKeyboard());
 
-            onView(withText("Back to day")).perform(click());
+            tap("Back to day");
             chooseDate(sunday.minusDays(6));
             openWeek();
             onView(isAssignableFrom(EditText.class)).check(matches(withText(reflection)));
 
-            onView(withText("Back to day")).perform(click());
+            tap("Back to day");
             chooseDate(sunday.plusDays(1));
             openWeek();
             onView(withText(reflection)).check(doesNotExist());
@@ -64,7 +64,7 @@ public class WeeklyEntryWorkflowTest {
             chooseDate(sunday.plusDays(1));
             openWeek();
             onView(isAssignableFrom(EditText.class)).check(matches(withText(nextReflection)));
-            onView(withText("Back to day")).perform(click());
+            tap("Back to day");
             chooseDate(sunday);
             openWeek();
             onView(isAssignableFrom(EditText.class)).check(matches(withText(reflection)));
@@ -131,7 +131,7 @@ public class WeeklyEntryWorkflowTest {
             toggleDay("Show", sunday);
             onView(withText(task)).check(doesNotExist());
 
-            onView(withText("Back to day")).perform(click());
+            tap("Back to day");
             chooseDate(saturday);
             taskText(task, "Edit dates").perform(scrollTo(), click());
             pickTaskDate(dueDate, sunday);
