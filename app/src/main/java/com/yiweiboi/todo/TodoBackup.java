@@ -1,8 +1,10 @@
 package com.yiweiboi.todo;
 
 import android.content.ContentValues;
+import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.net.Uri;
 import android.util.JsonReader;
 import android.util.JsonToken;
 import android.util.JsonWriter;
@@ -23,6 +25,7 @@ import java.util.Set;
 
 final class TodoBackup {
     private static final String FORMAT = "todo-backup-1";
+    // These names are part of the v1 file format as well as the current SQLite schema.
     private static final List<Section> SECTIONS = Arrays.asList(
             new Section("tasks", Arrays.asList("id", "title", "start_date", "due_date", "completion_date")),
             new Section("daily_entries", Arrays.asList("day", "body")),
@@ -30,19 +33,26 @@ final class TodoBackup {
 
     private TodoBackup() { }
 
-    static void exportTo(SQLiteDatabase db, OutputStream output) throws IOException {
-        try (JsonWriter writer = new JsonWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8))) {
-            db.beginTransactionNonExclusive();
-            try {
-                writer.beginObject();
-                writer.name("format").value(FORMAT);
-                for (Section section : SECTIONS) {
-                    writeSection(db, writer, section);
+    static void exportTo(Context context, Uri file) throws IOException {
+        try (TodoStore store = new TodoStore(context)) {
+            SQLiteDatabase db = store.getWritableDatabase();
+            OutputStream output = context.getContentResolver().openOutputStream(file);
+            if (output == null) {
+                throw new IOException("Could not open backup destination");
+            }
+            try (JsonWriter writer = new JsonWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8))) {
+                db.beginTransactionNonExclusive();
+                try {
+                    writer.beginObject();
+                    writer.name("format").value(FORMAT);
+                    for (Section section : SECTIONS) {
+                        writeSection(db, writer, section);
+                    }
+                    writer.endObject();
+                    db.setTransactionSuccessful();
+                } finally {
+                    db.endTransaction();
                 }
-                writer.endObject();
-                db.setTransactionSuccessful();
-            } finally {
-                db.endTransaction();
             }
         }
     }
@@ -68,33 +78,41 @@ final class TodoBackup {
         writer.endArray();
     }
 
-    static boolean restoreFrom(SQLiteDatabase db, InputStream input) throws IOException {
-        db.beginTransactionNonExclusive();
-        try {
-            try (JsonReader reader = new JsonReader(new InputStreamReader(input, StandardCharsets.UTF_8.newDecoder()))) {
+    static boolean restoreFrom(Context context, Uri file) throws IOException {
+        try (TodoStore store = new TodoStore(context)) {
+            SQLiteDatabase db = store.getWritableDatabase();
+            db.beginTransactionNonExclusive();
+            try {
                 if (hasRecords(db)) {
                     return false;
                 }
-                readBackup(db, reader);
+                InputStream input = context.getContentResolver().openInputStream(file);
+                if (input == null) {
+                    throw new IOException("Could not open backup file");
+                }
+                try (JsonReader reader = new JsonReader(
+                        new InputStreamReader(input, StandardCharsets.UTF_8.newDecoder()))) {
+                    readBackup(db, reader);
+                }
+                db.setTransactionSuccessful();
+                return true;
+            } catch (IllegalStateException | DateTimeParseException | NumberFormatException e) {
+                throw new IOException("Invalid ToDo backup", e);
+            } finally {
+                db.endTransaction();
             }
-            db.setTransactionSuccessful();
-            return true;
-        } catch (IllegalStateException | DateTimeParseException | NumberFormatException e) {
-            throw new IOException("Invalid ToDo backup", e);
-        } finally {
-            db.endTransaction();
         }
     }
 
     private static boolean hasRecords(SQLiteDatabase db) {
-        try (Cursor rows = db.rawQuery("""
-                SELECT 1 FROM tasks
-                UNION ALL SELECT 1 FROM daily_entries
-                UNION ALL SELECT 1 FROM weekly_entries
-                LIMIT 1
-                """, null)) {
-            return rows.moveToFirst();
+        for (Section section : SECTIONS) {
+            try (Cursor rows = db.rawQuery("SELECT 1 FROM " + section.table() + " LIMIT 1", null)) {
+                if (rows.moveToFirst()) {
+                    return true;
+                }
+            }
         }
+        return false;
     }
 
     private static void readBackup(SQLiteDatabase db, JsonReader reader) throws IOException {
@@ -140,11 +158,13 @@ final class TodoBackup {
                     row.putNull(column);
                 } else {
                     String value = readString(reader);
-                    if (column.equals("day") || column.endsWith("_date")) {
-                        LocalDate date = LocalDate.parse(value);
-                        if (!date.toString().equals(value) || (section.table().equals("weekly_entries")
-                                && date.getDayOfWeek() != DayOfWeek.MONDAY)) {
-                            throw new IOException("Invalid backup date");
+                    switch (column) {
+                        case "day", "start_date", "due_date", "completion_date" -> {
+                            LocalDate date = LocalDate.parse(value);
+                            if (!date.toString().equals(value) || (section.table().equals("weekly_entries")
+                                    && date.getDayOfWeek() != DayOfWeek.MONDAY)) {
+                                throw new IOException("Invalid backup date");
+                            }
                         }
                     }
                     row.put(column, value);
@@ -154,6 +174,7 @@ final class TodoBackup {
             if (columns.size() != section.columns().size()) {
                 throw new IOException("Missing backup field");
             }
+            // A phone's time zone can change what counts as today. Keep the original dates.
             db.insertOrThrow(section.table(), null, row);
         }
         reader.endArray();

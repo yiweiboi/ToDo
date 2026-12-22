@@ -34,8 +34,6 @@ import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
@@ -316,27 +314,16 @@ public final class MainActivity extends Activity {
         }
 
         private int transfer(Context context, Uri file, boolean exporting) {
-            try (TodoStore store = new TodoStore(context)) {
-                var db = store.getWritableDatabase();
+            try {
                 if (exporting) {
-                    try (OutputStream output = context.getContentResolver().openOutputStream(file)) {
-                        if (output != null) {
-                            TodoBackup.exportTo(db, output);
-                            return R.string.backup_exported;
-                        }
-                    }
-                } else {
-                    try (InputStream input = context.getContentResolver().openInputStream(file)) {
-                        if (input != null) {
-                            return TodoBackup.restoreFrom(db, input)
-                                    ? R.string.backup_restored : R.string.backup_requires_empty;
-                        }
-                    }
+                    TodoBackup.exportTo(context, file);
+                    return R.string.backup_exported;
                 }
+                return TodoBackup.restoreFrom(context, file)
+                        ? R.string.backup_restored : R.string.backup_requires_empty;
             } catch (IOException | SQLiteException | SecurityException e) {
                 return exporting ? R.string.backup_export_failed : R.string.backup_restore_failed;
             }
-            return exporting ? R.string.backup_export_failed : R.string.backup_restore_failed;
         }
     }
 
