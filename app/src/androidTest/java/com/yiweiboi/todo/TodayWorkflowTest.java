@@ -50,7 +50,7 @@ public class TodayWorkflowTest {
         String earlierTask = "Water the plants " + UUID.randomUUID().toString().substring(0, 8);
 
         // Reopen an existing task that was saved before the current day.
-        try (TaskStore store = new TaskStore(InstrumentationRegistry.getInstrumentation()
+        try (TodoStore store = new TodoStore(InstrumentationRegistry.getInstrumentation()
                 .getTargetContext())) {
             store.add(earlierTask, yesterday, null);
         }

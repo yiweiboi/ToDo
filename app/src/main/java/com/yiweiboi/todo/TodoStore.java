@@ -10,8 +10,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-final class TaskStore extends SQLiteOpenHelper {
-    TaskStore(Context context) {
+final class TodoStore extends SQLiteOpenHelper {
+    TodoStore(Context context) {
         super(context, "todo.db", null, 3);
     }
 

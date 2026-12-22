@@ -33,7 +33,7 @@ import java.util.function.Consumer;
 public final class MainActivity extends Activity {
     private static final String SELECTED_DAY = "selectedDay";
 
-    private TaskStore tasks;
+    private TodoStore store;
     private ScrollView scroll;
     private LinearLayout page;
     private LocalDate selectedDay;
@@ -48,7 +48,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        tasks = new TaskStore(this);
+        store = new TodoStore(this);
         if (state != null && state.getString(SELECTED_DAY) != null) {
             selectedDay = LocalDate.parse(state.getString(SELECTED_DAY));
         }
@@ -109,7 +109,7 @@ public final class MainActivity extends Activity {
         if (dailyEntryEditor != null) {
             dailyEntryEditor.dismiss();
         }
-        tasks.close();
+        store.close();
         super.onDestroy();
     }
 
@@ -141,11 +141,11 @@ public final class MainActivity extends Activity {
             addSpaced(page, button(R.string.add_task, view -> new TaskEditor(null).show()), 6);
         }
 
-        List<TaskStore.Task> records = tasks.forDay(day, today);
+        List<TodoStore.Task> records = store.forDay(day, today);
         if (records.isEmpty()) {
             addSpaced(page, label(getString(R.string.no_tasks), 16, R.color.muted, false), 12);
         }
-        for (TaskStore.Task task : records) {
+        for (TodoStore.Task task : records) {
             addSpaced(page, taskRow(task, day, isToday), 12);
         }
     }
@@ -163,7 +163,7 @@ public final class MainActivity extends Activity {
         entry.setGravity(Gravity.TOP | Gravity.START);
         entry.setMinLines(4);
         entry.setMaxLines(10);
-        entry.setText(tasks.dailyEntry(day));
+        entry.setText(store.dailyEntry(day));
         entry.setSelection(entry.length());
         entry.addTextChangedListener(new TextWatcher() {
             @Override
@@ -174,7 +174,7 @@ public final class MainActivity extends Activity {
 
             @Override
             public void afterTextChanged(Editable text) {
-                tasks.saveDailyEntry(day, text.toString());
+                store.saveDailyEntry(day, text.toString());
             }
         });
         addSpaced(input, entry, 6);
@@ -192,7 +192,7 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
 
-    private View taskRow(TaskStore.Task task, LocalDate day, boolean isToday) {
+    private View taskRow(TodoStore.Task task, LocalDate day, boolean isToday) {
         LinearLayout row = new LinearLayout(this);
         row.setId(R.id.task_row);
         row.setOrientation(LinearLayout.VERTICAL);
@@ -204,7 +204,7 @@ public final class MainActivity extends Activity {
 
         row.addView(label(task.title(), 18, R.color.ink, true));
         boolean completed = task.isCompleteAsOf(day);
-        TaskStore.TaskStatus status = task.statusOn(day);
+        TodoStore.TaskStatus status = task.statusOn(day);
         int statusText = switch (status) {
             case INCOMPLETE -> R.string.incomplete;
             case OVERDUE -> R.string.overdue;
@@ -212,7 +212,7 @@ public final class MainActivity extends Activity {
             case COMPLETED_LATE -> R.string.completed_late;
         };
         addSpaced(row, label(getString(statusText), 15,
-                status == TaskStore.TaskStatus.INCOMPLETE ? R.color.muted : R.color.accent, true), 4);
+                status == TodoStore.TaskStatus.INCOMPLETE ? R.color.muted : R.color.accent, true), 4);
         addSpaced(row, label(getString(R.string.start_date, format(task.startDate())),
                 14, R.color.muted, false), 8);
         if (task.dueDate() != null) {
@@ -227,12 +227,12 @@ public final class MainActivity extends Activity {
             row.addView(label(getString(R.string.completion_date, format(task.completionDate())),
                     14, R.color.muted, false));
             addSpaced(row, button(R.string.undo_completion, view -> {
-                tasks.undoCompletion(task.id());
+                store.undoCompletion(task.id());
                 showDay();
             }), 6);
         } else if (isToday) {
             addSpaced(row, button(R.string.mark_complete, view -> {
-                tasks.complete(task.id(), LocalDate.now());
+                store.complete(task.id(), LocalDate.now());
                 showDay();
             }), 6);
         }
@@ -257,12 +257,12 @@ public final class MainActivity extends Activity {
     }
 
     private final class TaskEditor {
-        private final TaskStore.Task task;
+        private final TodoStore.Task task;
         private LocalDate startDate;
         private LocalDate dueDate;
         private LocalDate completionDate;
 
-        TaskEditor(TaskStore.Task task) {
+        TaskEditor(TodoStore.Task task) {
             this.task = task;
             startDate = task == null ? null : task.startDate();
             dueDate = task == null ? null : task.dueDate();
@@ -356,16 +356,16 @@ public final class MainActivity extends Activity {
         }
 
         private boolean save(EditText title, TextView error) {
-            TaskStore.DateUpdate result;
+            TodoStore.DateUpdate result;
             if (task == null) {
                 String name = title.getText().toString().trim();
                 if (name.isEmpty()) {
                     title.setError(getString(R.string.title_required));
                     return false;
                 }
-                result = tasks.add(name, effectiveStartDate(), dueDate);
+                result = store.add(name, effectiveStartDate(), dueDate);
             } else {
-                result = tasks.updateDates(task.id(), startDate, dueDate, completionDate, LocalDate.now());
+                result = store.updateDates(task.id(), startDate, dueDate, completionDate, LocalDate.now());
             }
             switch (result) {
                 case SAVED -> { return true; }
