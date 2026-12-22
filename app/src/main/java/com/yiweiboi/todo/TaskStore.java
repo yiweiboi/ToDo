@@ -32,12 +32,16 @@ final class TaskStore extends SQLiteOpenHelper {
         throw new IllegalStateException("Missing task database migration from " + oldVersion);
     }
 
-    List<Task> forDay(LocalDate day) {
+    List<Task> forDay(LocalDate day, LocalDate today) {
         String date = day.toString();
+        boolean future = day.isAfter(today);
+        String selection = future ? "start_date = ?"
+                : "start_date <= ? AND (completion_date IS NULL OR completion_date >= ?)";
+        String[] selectionArgs = future ? new String[]{date} : new String[]{date, date};
         List<Task> tasks = new ArrayList<>();
         try (Cursor rows = getReadableDatabase().query("tasks",
                 new String[]{"id", "title", "start_date", "completion_date"},
-                "start_date = ? OR completion_date = ?", new String[]{date, date},
+                selection, selectionArgs,
                 null, null, "id DESC")) {
             while (rows.moveToNext()) {
                 tasks.add(new Task(rows.getLong(0), rows.getString(1),
@@ -48,10 +52,10 @@ final class TaskStore extends SQLiteOpenHelper {
         return tasks;
     }
 
-    void add(String title, LocalDate today) {
+    void add(String title, LocalDate startDate) {
         ContentValues values = new ContentValues();
         values.put("title", title);
-        values.put("start_date", today.toString());
+        values.put("start_date", startDate.toString());
         getWritableDatabase().insertOrThrow("tasks", null, values);
     }
 
@@ -61,6 +65,27 @@ final class TaskStore extends SQLiteOpenHelper {
         getWritableDatabase().update("tasks", values,
                 "id = ? AND completion_date IS NULL AND start_date <= ?",
                 new String[]{Long.toString(id), today.toString()});
+    }
+
+    void updateDates(long id, LocalDate startDate, LocalDate completionDate) {
+        ContentValues values = new ContentValues();
+        values.put("start_date", startDate.toString());
+        if (completionDate == null) {
+            values.putNull("completion_date");
+        } else {
+            values.put("completion_date", completionDate.toString());
+        }
+        updateTask(id, values);
+    }
+
+    void undoCompletion(long id) {
+        ContentValues values = new ContentValues();
+        values.putNull("completion_date");
+        updateTask(id, values);
+    }
+
+    private void updateTask(long id, ContentValues values) {
+        getWritableDatabase().update("tasks", values, "id = ?", new String[]{Long.toString(id)});
     }
 
     record Task(long id, String title, LocalDate startDate, LocalDate completionDate) {

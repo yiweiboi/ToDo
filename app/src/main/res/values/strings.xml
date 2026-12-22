@@ -15,4 +15,9 @@
     <string name="start_date">Start Date: %1$s</string>
     <string name="completion_date">Completion Date: %1$s</string>
     <string name="mark_complete">Mark complete</string>
+    <string name="edit_dates">Edit dates</string>
+    <string name="set_completion_date">Set Completion Date</string>
+    <string name="undo_completion">Undo completion</string>
+    <string name="completion_before_start">Completion Date cannot be before Start Date</string>
+    <string name="completion_in_future">Completion Date cannot be in the future</string>
 </resources>

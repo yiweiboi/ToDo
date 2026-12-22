@@ -3,6 +3,10 @@ package com.yiweiboi.todo;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -21,6 +25,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.List;
+import java.util.function.Consumer;
 
 public final class MainActivity extends Activity {
     private static final String SELECTED_DAY = "selectedDay";
@@ -29,6 +34,12 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
     private LinearLayout page;
     private LocalDate selectedDay;
+    private final BroadcastReceiver calendarChanges = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            showDay();
+        }
+    };
 
     @Override
     protected void onCreate(Bundle state) {
@@ -57,6 +68,19 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        IntentFilter filter = new IntentFilter(Intent.ACTION_DATE_CHANGED);
+        filter.addAction(Intent.ACTION_TIME_CHANGED);
+        filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(calendarChanges, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(calendarChanges, filter);
+        }
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         showDay();
@@ -68,6 +92,12 @@ public final class MainActivity extends Activity {
         if (selectedDay != null) {
             state.putString(SELECTED_DAY, selectedDay.toString());
         }
+    }
+
+    @Override
+    protected void onStop() {
+        unregisterReceiver(calendarChanges);
+        super.onStop();
     }
 
     @Override
@@ -98,10 +128,10 @@ public final class MainActivity extends Activity {
         }
         addSpaced(page, tasksHeading, 20);
         if (isToday) {
-            addSpaced(page, button(R.string.add_task, view -> addTask()), 6);
+            addSpaced(page, button(R.string.add_task, view -> new TaskEditor(null).show()), 6);
         }
 
-        List<TaskStore.Task> records = tasks.forDay(day);
+        List<TaskStore.Task> records = tasks.forDay(day, today);
         if (records.isEmpty()) {
             addSpaced(page, label(getString(R.string.no_tasks), 16, R.color.muted, false), 12);
         }
@@ -126,23 +156,31 @@ public final class MainActivity extends Activity {
                 15, completed ? R.color.accent : R.color.muted, true), 4);
         addSpaced(row, label(getString(R.string.start_date, format(task.startDate())),
                 14, R.color.muted, false), 8);
-        if (task.completionDate() != null) {
+        if (completed) {
             row.addView(label(getString(R.string.completion_date, format(task.completionDate())),
                     14, R.color.muted, false));
+            addSpaced(row, button(R.string.undo_completion, view -> {
+                tasks.undoCompletion(task.id());
+                showDay();
+            }), 6);
         } else if (isToday) {
             addSpaced(row, button(R.string.mark_complete, view -> {
                 tasks.complete(task.id(), LocalDate.now());
                 showDay();
             }), 6);
         }
+        addSpaced(row, button(R.string.edit_dates, view -> new TaskEditor(task).show()), 6);
         return row;
     }
 
     private void chooseDate(LocalDate day) {
-        new DatePickerDialog(this, (picker, year, month, date) -> {
-            LocalDate picked = LocalDate.of(year, month + 1, date);
-            selectDay(picked.equals(LocalDate.now()) ? null : picked);
-        }, day.getYear(), day.getMonthValue() - 1, day.getDayOfMonth()).show();
+        pickDate(day, picked -> selectDay(picked.equals(LocalDate.now()) ? null : picked));
+    }
+
+    private void pickDate(LocalDate initial, Consumer<LocalDate> onPicked) {
+        new DatePickerDialog(this, (picker, year, month, date) ->
+                onPicked.accept(LocalDate.of(year, month + 1, date)),
+                initial.getYear(), initial.getMonthValue() - 1, initial.getDayOfMonth()).show();
     }
 
     private void selectDay(LocalDate day) {
@@ -151,37 +189,109 @@ public final class MainActivity extends Activity {
         scroll.scrollTo(0, 0);
     }
 
-    private void addTask() {
-        EditText title = new EditText(this);
-        title.setId(R.id.task_title);
-        title.setHint(R.string.task_title);
-        title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        title.setSingleLine(true);
-        LinearLayout input = new LinearLayout(this);
-        input.setPadding(dp(24), dp(8), dp(24), 0);
-        input.addView(title, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+    private final class TaskEditor {
+        private final TaskStore.Task task;
+        private LocalDate startDate;
+        private LocalDate completionDate;
 
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(R.string.add_task)
-                .setView(input)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.save, null)
-                .create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(view -> {
-                    String name = title.getText().toString().trim();
-                    if (name.isEmpty()) {
-                        title.setError(getString(R.string.title_required));
-                        return;
-                    }
-                    tasks.add(name, LocalDate.now());
-                    dialog.dismiss();
-                    selectDay(null);
-                }));
-        title.requestFocus();
-        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
-        dialog.show();
+        TaskEditor(TaskStore.Task task) {
+            this.task = task;
+            startDate = task == null ? LocalDate.now() : task.startDate();
+            completionDate = task == null ? null : task.completionDate();
+        }
+
+        void show() {
+            LinearLayout input = new LinearLayout(MainActivity.this);
+            input.setOrientation(LinearLayout.VERTICAL);
+            input.setPadding(dp(24), dp(8), dp(24), 0);
+            EditText title;
+            if (task == null) {
+                title = new EditText(MainActivity.this);
+                title.setId(R.id.task_title);
+                title.setHint(R.string.task_title);
+                title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+                title.setSingleLine(true);
+                addSpaced(input, title, 0);
+            } else {
+                title = null;
+                addSpaced(input, label(task.title(), 18, R.color.ink, true), 0);
+            }
+
+            TextView error = label("", 14, android.R.color.holo_red_dark, false);
+            error.setVisibility(View.GONE);
+            Button start = button(R.string.choose_date, view -> pickDate(startDate, picked -> {
+                startDate = picked;
+                ((Button) view).setText(getString(R.string.start_date, format(picked)));
+                error.setVisibility(View.GONE);
+            }));
+            start.setText(getString(R.string.start_date, format(startDate)));
+            addSpaced(input, start, 6);
+            if (task != null) {
+                Button completion = button(R.string.set_completion_date, view ->
+                        pickDate(completionDate == null ? LocalDate.now() : completionDate, picked -> {
+                            completionDate = picked;
+                            ((Button) view).setText(getString(R.string.completion_date, format(picked)));
+                            error.setVisibility(View.GONE);
+                        }));
+                if (completionDate != null) {
+                    completion.setText(getString(R.string.completion_date, format(completionDate)));
+                }
+                addSpaced(input, completion, 6);
+            }
+            addSpaced(input, error, 6);
+
+            ScrollView contents = new ScrollView(MainActivity.this);
+            contents.addView(input);
+            AlertDialog dialog = new AlertDialog.Builder(MainActivity.this)
+                    .setTitle(task == null ? R.string.add_task : R.string.edit_dates)
+                    .setView(contents)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.save, null)
+                    .create();
+            dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                    .setOnClickListener(view -> {
+                        if (save(title, error)) {
+                            dialog.dismiss();
+                            showDay();
+                        }
+                    }));
+            if (title != null) {
+                title.requestFocus();
+                dialog.getWindow().setSoftInputMode(
+                        WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+            }
+            dialog.show();
+        }
+
+        private boolean save(EditText title, TextView error) {
+            if (title != null) {
+                String name = title.getText().toString().trim();
+                if (name.isEmpty()) {
+                    title.setError(getString(R.string.title_required));
+                    return false;
+                }
+                tasks.add(name, startDate);
+                return true;
+            }
+            int dateError = completionDateError();
+            if (dateError != 0) {
+                error.setText(dateError);
+                error.setVisibility(View.VISIBLE);
+                return false;
+            }
+            tasks.updateDates(task.id(), startDate, completionDate);
+            return true;
+        }
+
+        private int completionDateError() {
+            if (completionDate == null) {
+                return 0;
+            }
+            if (completionDate.isBefore(startDate)) {
+                return R.string.completion_before_start;
+            }
+            return completionDate.isAfter(LocalDate.now()) ? R.string.completion_in_future : 0;
+        }
     }
 
     private TextView label(String text, int size, int color, boolean bold) {

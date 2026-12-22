@@ -1,6 +1,6 @@
 # ToDo
 
-ToDo is an offline Android app for personal planning. It opens on the device’s current calendar day. Add a task from Today, mark it complete when finished, or choose another date to see tasks that started or were completed on that day. Tasks and dates are saved on the device.
+ToDo is an offline Android app for personal planning. It opens on the device’s current calendar day. Add a task from Today and choose a Start Date to schedule or backdate it. Unfinished tasks carry forward through Today. Future lists show tasks scheduled to start on that date. Use **Edit dates** to correct a Start Date or record a past Completion Date, and **Undo completion** to reopen a task. Tasks and dates are saved on the device.
 
 ## Build and test
 
@@ -11,4 +11,4 @@ Use JDK 17 and Android SDK Platform 35. Set `ANDROID_HOME` to your SDK directory
 ./gradlew connectedDebugAndroidTest
 ```
 
-The UI test requires an Android device or emulator running API 26 or higher. It exercises task creation, completion, date navigation, and opening the app again with the saved task.
+The UI tests require an Android device or emulator running API 26 or higher. They exercise task creation, rollover, date navigation, future scheduling, completion, invalid dates, undo, and reopening the app with a saved task.

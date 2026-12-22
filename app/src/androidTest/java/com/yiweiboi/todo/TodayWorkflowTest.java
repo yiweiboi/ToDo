@@ -45,7 +45,7 @@ public class TodayWorkflowTest {
         String task = "Pick up groceries " + UUID.randomUUID().toString().substring(0, 8);
         String earlierTask = "Water the plants " + UUID.randomUUID().toString().substring(0, 8);
 
-        // The current UI only creates tasks for today, so prepare an earlier day's record.
+        // Reopen an existing task that was saved before the current day.
         try (TaskStore store = new TaskStore(InstrumentationRegistry.getInstrumentation()
                 .getTargetContext())) {
             store.add(earlierTask, yesterday);
@@ -54,7 +54,8 @@ public class TodayWorkflowTest {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             onView(withText("Today")).check(matches(isDisplayed()));
             onView(withText(date)).check(matches(isDisplayed()));
-            onView(withText("Add task")).perform(click());
+            assertTaskText(earlierTask, "Incomplete", "Start Date: " + yesterdayDate);
+            onView(withText("Add task")).perform(scrollTo(), click());
             onView(withId(R.id.task_title)).inRoot(isDialog())
                     .perform(replaceText(task), closeSoftKeyboard());
             onView(withText("Save")).inRoot(isDialog()).perform(click());
@@ -68,7 +69,7 @@ public class TodayWorkflowTest {
             assertTaskText(earlierTask, "Incomplete", "Start Date: " + yesterdayDate);
             onView(inTask(earlierTask, "Mark complete")).check(doesNotExist());
             onView(withText(task)).check(doesNotExist());
-            onView(withText("Back to Today")).perform(click());
+            onView(withText("Back to Today")).perform(scrollTo(), click());
             assertTaskText(task, "Completed", "Completion Date: " + date);
             chooseDate(yesterday);
         }
@@ -81,8 +82,74 @@ public class TodayWorkflowTest {
         }
     }
 
+    @Test
+    public void backdateCompletionAndUndoAcrossDailyLists() {
+        LocalDate today = LocalDate.now();
+        LocalDate start = today.minusDays(3);
+        LocalDate completion = today.minusDays(1);
+        LocalDate scheduled = today.plusDays(2);
+        DateTimeFormatter dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM);
+        String task = "Backdated task " + UUID.randomUUID();
+
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            onView(withText("Add task")).perform(scrollTo(), click());
+            onView(withId(R.id.task_title)).inRoot(isDialog())
+                    .perform(replaceText(task), closeSoftKeyboard());
+            pickEditorDate("Start Date: " + today.format(dateFormat), start);
+            saveTask();
+            assertTaskText(task, "Incomplete", "Start Date: " + start.format(dateFormat));
+
+            onView(inTask(task, "Edit dates")).perform(scrollTo(), click());
+            pickEditorDate("Set Completion Date", scheduled);
+            saveTask();
+            onView(withText("Completion Date cannot be in the future")).inRoot(isDialog())
+                    .check(matches(isDisplayed()));
+            pickEditorDate("Completion Date: " + scheduled.format(dateFormat), start.minusDays(1));
+            saveTask();
+            onView(withText("Completion Date cannot be before Start Date")).inRoot(isDialog())
+                    .check(matches(isDisplayed()));
+            pickEditorDate("Completion Date: " + start.minusDays(1).format(dateFormat), completion);
+            saveTask();
+            onView(withText(task)).check(doesNotExist());
+
+            chooseDate(start.plusDays(1));
+            assertTaskText(task, "Incomplete", "Start Date: " + start.format(dateFormat));
+            chooseDate(completion);
+            assertTaskText(task, "Completed", "Completion Date: " + completion.format(dateFormat));
+            onView(inTask(task, "Undo completion")).perform(scrollTo(), click());
+            assertTaskText(task, "Incomplete", "Start Date: " + start.format(dateFormat));
+            chooseDate(today);
+            assertTaskText(task, "Incomplete", "Start Date: " + start.format(dateFormat));
+            chooseDate(scheduled);
+            onView(withText(task)).check(doesNotExist());
+
+            chooseDate(today);
+            onView(inTask(task, "Edit dates")).perform(scrollTo(), click());
+            pickEditorDate("Start Date: " + start.format(dateFormat), scheduled);
+            saveTask();
+            onView(withText(task)).check(doesNotExist());
+            chooseDate(scheduled);
+            assertTaskText(task, "Incomplete", "Start Date: " + scheduled.format(dateFormat));
+            chooseDate(scheduled.plusDays(1));
+            onView(withText(task)).check(doesNotExist());
+        }
+    }
+
+    private void saveTask() {
+        onView(withText("Save")).inRoot(isDialog()).perform(click());
+    }
+
     private void chooseDate(LocalDate date) {
         onView(withText("Choose date")).perform(scrollTo(), click());
+        confirmDate(date);
+    }
+
+    private void pickEditorDate(String button, LocalDate date) {
+        onView(withText(button)).inRoot(isDialog()).perform(scrollTo(), click());
+        confirmDate(date);
+    }
+
+    private void confirmDate(LocalDate date) {
         onView(isAssignableFrom(DatePicker.class)).inRoot(isDialog())
                 .perform(setDate(date.getYear(), date.getMonthValue(), date.getDayOfMonth()));
         onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click());
