@@ -12,7 +12,7 @@ import java.util.List;
 
 final class TaskStore extends SQLiteOpenHelper {
     TaskStore(Context context) {
-        super(context, "todo.db", null, 1);
+        super(context, "todo.db", null, 2);
     }
 
     @Override
@@ -22,41 +22,48 @@ final class TaskStore extends SQLiteOpenHelper {
                     id INTEGER PRIMARY KEY,
                     title TEXT NOT NULL,
                     start_date TEXT NOT NULL,
-                    completion_date TEXT CHECK (completion_date >= start_date)
+                    completion_date TEXT CHECK (completion_date >= start_date),
+                    due_date TEXT CHECK (due_date >= start_date)
                 )
                 """);
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        throw new IllegalStateException("Missing task database migration from " + oldVersion);
+        if (oldVersion == 1) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN due_date TEXT CHECK (due_date >= start_date)");
+        }
     }
 
     List<Task> forDay(LocalDate day, LocalDate today) {
         String date = day.toString();
         boolean future = day.isAfter(today);
-        String selection = future ? "start_date = ?"
-                : "start_date <= ? AND (completion_date IS NULL OR completion_date >= ?)";
-        String[] selectionArgs = future ? new String[]{date} : new String[]{date, date};
+        String selection = future ? "due_date = ? OR start_date = ?"
+                : "due_date = ? OR (start_date <= ? AND (completion_date IS NULL OR completion_date >= ?))";
+        String[] selectionArgs = future ? new String[]{date, date} : new String[]{date, date, date};
         List<Task> tasks = new ArrayList<>();
         try (Cursor rows = getReadableDatabase().query("tasks",
-                new String[]{"id", "title", "start_date", "completion_date"},
+                new String[]{"id", "title", "start_date", "completion_date", "due_date"},
                 selection, selectionArgs,
                 null, null, "id DESC")) {
             while (rows.moveToNext()) {
                 tasks.add(new Task(rows.getLong(0), rows.getString(1),
                         LocalDate.parse(rows.getString(2)),
-                        rows.isNull(3) ? null : LocalDate.parse(rows.getString(3))));
+                        rows.isNull(3) ? null : LocalDate.parse(rows.getString(3)),
+                        rows.isNull(4) ? null : LocalDate.parse(rows.getString(4))));
             }
         }
         return tasks;
     }
 
-    void add(String title, LocalDate startDate) {
-        ContentValues values = new ContentValues();
+    DateUpdate add(String title, LocalDate startDate, LocalDate dueDate) {
+        if (dueDate != null && dueDate.isBefore(startDate)) {
+            return DateUpdate.DUE_BEFORE_START;
+        }
+        ContentValues values = taskDates(startDate, dueDate);
         values.put("title", title);
-        values.put("start_date", startDate.toString());
         getWritableDatabase().insertOrThrow("tasks", null, values);
+        return DateUpdate.SAVED;
     }
 
     void complete(long id, LocalDate today) {
@@ -67,22 +74,28 @@ final class TaskStore extends SQLiteOpenHelper {
                 new String[]{Long.toString(id), today.toString()});
     }
 
-    DateUpdate updateDates(long id, LocalDate startDate, LocalDate completionDate, LocalDate today) {
+    DateUpdate updateDates(long id, LocalDate startDate, LocalDate dueDate,
+                           LocalDate completionDate, LocalDate today) {
+        if (dueDate != null && dueDate.isBefore(startDate)) {
+            return DateUpdate.DUE_BEFORE_START;
+        }
         if (completionDate != null && completionDate.isBefore(startDate)) {
             return DateUpdate.COMPLETION_BEFORE_START;
         }
         if (completionDate != null && completionDate.isAfter(today)) {
             return DateUpdate.COMPLETION_IN_FUTURE;
         }
-        ContentValues values = new ContentValues();
-        values.put("start_date", startDate.toString());
-        if (completionDate == null) {
-            values.putNull("completion_date");
-        } else {
-            values.put("completion_date", completionDate.toString());
-        }
+        ContentValues values = taskDates(startDate, dueDate);
+        values.put("completion_date", completionDate == null ? null : completionDate.toString());
         updateTask(id, values);
         return DateUpdate.SAVED;
+    }
+
+    private ContentValues taskDates(LocalDate startDate, LocalDate dueDate) {
+        ContentValues values = new ContentValues();
+        values.put("start_date", startDate.toString());
+        values.put("due_date", dueDate == null ? null : dueDate.toString());
+        return values;
     }
 
     void undoCompletion(long id) {
@@ -97,13 +110,30 @@ final class TaskStore extends SQLiteOpenHelper {
 
     enum DateUpdate {
         SAVED,
+        DUE_BEFORE_START,
         COMPLETION_BEFORE_START,
         COMPLETION_IN_FUTURE
     }
 
-    record Task(long id, String title, LocalDate startDate, LocalDate completionDate) {
+    enum TaskStatus {
+        INCOMPLETE,
+        OVERDUE,
+        COMPLETED,
+        COMPLETED_LATE
+    }
+
+    record Task(long id, String title, LocalDate startDate, LocalDate completionDate,
+                LocalDate dueDate) {
         boolean isCompleteAsOf(LocalDate day) {
             return completionDate != null && !completionDate.isAfter(day);
+        }
+
+        TaskStatus statusOn(LocalDate day) {
+            if (isCompleteAsOf(day)) {
+                return dueDate != null && completionDate.isAfter(dueDate)
+                        ? TaskStatus.COMPLETED_LATE : TaskStatus.COMPLETED;
+            }
+            return dueDate != null && day.isAfter(dueDate) ? TaskStatus.OVERDUE : TaskStatus.INCOMPLETE;
         }
     }
 }

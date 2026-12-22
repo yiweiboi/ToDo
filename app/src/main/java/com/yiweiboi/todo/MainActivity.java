@@ -152,10 +152,25 @@ public final class MainActivity extends Activity {
 
         row.addView(label(task.title(), 18, R.color.ink, true));
         boolean completed = task.isCompleteAsOf(day);
-        addSpaced(row, label(getString(completed ? R.string.completed : R.string.incomplete),
-                15, completed ? R.color.accent : R.color.muted, true), 4);
+        TaskStore.TaskStatus status = task.statusOn(day);
+        int statusText = switch (status) {
+            case INCOMPLETE -> R.string.incomplete;
+            case OVERDUE -> R.string.overdue;
+            case COMPLETED -> R.string.completed;
+            case COMPLETED_LATE -> R.string.completed_late;
+        };
+        addSpaced(row, label(getString(statusText), 15,
+                status == TaskStore.TaskStatus.INCOMPLETE ? R.color.muted : R.color.accent, true), 4);
         addSpaced(row, label(getString(R.string.start_date, format(task.startDate())),
                 14, R.color.muted, false), 8);
+        if (task.dueDate() != null) {
+            boolean dueOnSelectedDay = day.equals(task.dueDate());
+            row.addView(label(getString(R.string.due_date, format(task.dueDate())),
+                    14, dueOnSelectedDay ? R.color.accent : R.color.muted, dueOnSelectedDay));
+            if (!completed && dueOnSelectedDay) {
+                row.addView(label(getString(R.string.due_today), 14, R.color.accent, true));
+            }
+        }
         if (completed) {
             row.addView(label(getString(R.string.completion_date, format(task.completionDate())),
                     14, R.color.muted, false));
@@ -192,11 +207,13 @@ public final class MainActivity extends Activity {
     private final class TaskEditor {
         private final TaskStore.Task task;
         private LocalDate startDate;
+        private LocalDate dueDate;
         private LocalDate completionDate;
 
         TaskEditor(TaskStore.Task task) {
             this.task = task;
             startDate = task == null ? null : task.startDate();
+            dueDate = task == null ? null : task.dueDate();
             completionDate = task == null ? null : task.completionDate();
         }
 
@@ -227,6 +244,28 @@ public final class MainActivity extends Activity {
             String startText = startDate == null ? getString(R.string.today) : format(startDate);
             start.setText(getString(R.string.start_date, startText));
             addSpaced(input, start, 6);
+
+            Button due = button(R.string.set_due_date, null);
+            Button clearDue = button(R.string.clear_due_date, view -> {
+                dueDate = null;
+                due.setText(R.string.set_due_date);
+                view.setVisibility(View.GONE);
+                error.setVisibility(View.GONE);
+            });
+            due.setOnClickListener(view ->
+                    pickDate(dueDate == null ? effectiveStartDate() : dueDate, picked -> {
+                        dueDate = picked;
+                        due.setText(getString(R.string.due_date, format(picked)));
+                        clearDue.setVisibility(View.VISIBLE);
+                        error.setVisibility(View.GONE);
+                    }));
+            clearDue.setVisibility(dueDate == null ? View.GONE : View.VISIBLE);
+            if (dueDate != null) {
+                due.setText(getString(R.string.due_date, format(dueDate)));
+            }
+            addSpaced(input, due, 6);
+            addSpaced(input, clearDue, 0);
+
             if (task != null) {
                 Button completion = button(R.string.set_completion_date, view ->
                         pickDate(completionDate == null ? LocalDate.now() : completionDate, picked -> {
@@ -265,22 +304,23 @@ public final class MainActivity extends Activity {
         }
 
         private boolean save(EditText title, TextView error) {
+            TaskStore.DateUpdate result;
             if (task == null) {
                 String name = title.getText().toString().trim();
                 if (name.isEmpty()) {
                     title.setError(getString(R.string.title_required));
                     return false;
                 }
-                tasks.add(name, effectiveStartDate());
-                return true;
+                result = tasks.add(name, effectiveStartDate(), dueDate);
+            } else {
+                result = tasks.updateDates(task.id(), startDate, dueDate, completionDate, LocalDate.now());
             }
-            TaskStore.DateUpdate result = tasks.updateDates(
-                    task.id(), startDate, completionDate, LocalDate.now());
-            if (result == TaskStore.DateUpdate.SAVED) {
-                return true;
+            switch (result) {
+                case SAVED -> { return true; }
+                case DUE_BEFORE_START -> error.setText(R.string.due_before_start);
+                case COMPLETION_BEFORE_START -> error.setText(R.string.completion_before_start);
+                case COMPLETION_IN_FUTURE -> error.setText(R.string.completion_in_future);
             }
-            error.setText(result == TaskStore.DateUpdate.COMPLETION_BEFORE_START
-                    ? R.string.completion_before_start : R.string.completion_in_future);
             error.setVisibility(View.VISIBLE);
             return false;
         }

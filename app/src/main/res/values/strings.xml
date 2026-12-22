@@ -11,8 +11,15 @@
     <string name="save">Save</string>
     <string name="no_tasks">No tasks for this day.</string>
     <string name="incomplete">Incomplete</string>
+    <string name="overdue">Overdue</string>
     <string name="completed">Completed</string>
+    <string name="completed_late">Completed Late</string>
     <string name="start_date">Start Date: %1$s</string>
+    <string name="due_date">Due Date: %1$s</string>
+    <string name="due_today">Due today</string>
+    <string name="set_due_date">Set Due Date</string>
+    <string name="clear_due_date">Clear Due Date</string>
+    <string name="due_before_start">Due Date cannot be before Start Date</string>
     <string name="completion_date">Completion Date: %1$s</string>
     <string name="mark_complete">Mark complete</string>
     <string name="edit_dates">Edit dates</string>

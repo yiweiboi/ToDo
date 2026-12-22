@@ -29,9 +29,11 @@ import org.hamcrest.Matcher;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.time.temporal.TemporalAdjusters;
 import java.util.TimeZone;
 import java.util.UUID;
 
@@ -50,7 +52,7 @@ public class TodayWorkflowTest {
         // Reopen an existing task that was saved before the current day.
         try (TaskStore store = new TaskStore(InstrumentationRegistry.getInstrumentation()
                 .getTargetContext())) {
-            store.add(earlierTask, yesterday);
+            store.add(earlierTask, yesterday, null);
         }
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
@@ -162,6 +164,130 @@ public class TodayWorkflowTest {
             assertTaskText(task, "Incomplete", "Start Date: " + scheduled.format(dateFormat));
             chooseDate(scheduled.plusDays(1));
             onView(withText(task)).check(doesNotExist());
+        }
+    }
+
+    @Test
+    public void dueDateCanEqualStartDateAndBeCleared() {
+        LocalDate today = LocalDate.now();
+        DateTimeFormatter dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM);
+        String task = "Due today " + UUID.randomUUID();
+        String dueDate = "Due Date: " + today.format(dateFormat);
+
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            enterNewTaskTitle(task);
+            pickEditorDate("Set Due Date", today.minusDays(1));
+            saveTask();
+            onView(withText("Due Date cannot be before Start Date")).inRoot(isDialog())
+                    .check(matches(isDisplayed()));
+            pickEditorDate("Due Date: " + today.minusDays(1).format(dateFormat), today);
+            saveTask();
+            assertTaskText(task, "Incomplete", dueDate);
+            onView(inTask(task, "Due today")).perform(scrollTo()).check(matches(isDisplayed()));
+
+            onView(inTask(task, "Mark complete")).perform(scrollTo(), click());
+            assertTaskText(task, "Completed", dueDate);
+            onView(inTask(task, "Due today")).check(doesNotExist());
+
+            onView(inTask(task, "Edit dates")).perform(scrollTo(), click());
+            pickEditorDate("Start Date: " + today.format(dateFormat), today.plusDays(1));
+            saveTask();
+            onView(withText("Due Date cannot be before Start Date")).inRoot(isDialog())
+                    .check(matches(isDisplayed()));
+            pickEditorDate("Start Date: " + today.plusDays(1).format(dateFormat), today);
+            onView(withText("Clear Due Date")).inRoot(isDialog()).perform(scrollTo(), click());
+            saveTask();
+            assertTaskText(task, "Completed", "Completion Date: " + today.format(dateFormat));
+            onView(inTask(task, dueDate)).check(doesNotExist());
+        }
+    }
+
+    @Test
+    public void lateCompletionAndDateCorrectionsUpdateHistoricalDays() {
+        LocalDate sunday = LocalDate.now().with(TemporalAdjusters.previous(DayOfWeek.SUNDAY));
+        LocalDate wednesday = sunday.minusDays(4);
+        LocalDate thursday = sunday.minusDays(3);
+        LocalDate friday = sunday.minusDays(2);
+        LocalDate saturday = sunday.minusDays(1);
+        DateTimeFormatter dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM);
+        String task = "Deadline history " + UUID.randomUUID();
+        String startDate = "Start Date: " + wednesday.format(dateFormat);
+        String initialDueDate = "Due Date: " + thursday.format(dateFormat);
+        String correctedDueDate = "Due Date: " + sunday.format(dateFormat);
+        String completionDate = "Completion Date: " + saturday.format(dateFormat);
+
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            enterNewTaskTitle(task);
+            pickEditorDate("Start Date: Today", wednesday);
+            pickEditorDate("Set Due Date", thursday);
+            saveTask();
+            assertTaskText(task, "Overdue", initialDueDate);
+            onView(inTask(task, "Mark complete")).perform(scrollTo(), click());
+            assertTaskText(task, "Completed Late", initialDueDate);
+            onView(inTask(task, "Edit dates")).perform(scrollTo(), click());
+            pickEditorDate("Completion Date: " + LocalDate.now().format(dateFormat), saturday);
+            saveTask();
+
+            chooseDate(wednesday);
+            assertTaskText(task, "Incomplete", startDate);
+            onView(inTask(task, "Due today")).check(doesNotExist());
+            chooseDate(thursday);
+            assertTaskText(task, "Incomplete", initialDueDate);
+            onView(inTask(task, "Due today")).perform(scrollTo()).check(matches(isDisplayed()));
+            chooseDate(friday);
+            assertTaskText(task, "Overdue", initialDueDate);
+            onView(inTask(task, completionDate)).check(doesNotExist());
+            chooseDate(saturday);
+            assertTaskText(task, "Completed Late", completionDate);
+            chooseDate(sunday);
+            onView(withText(task)).check(doesNotExist());
+
+            chooseDate(saturday);
+            onView(inTask(task, "Edit dates")).perform(scrollTo(), click());
+            pickEditorDate(initialDueDate, sunday);
+            saveTask();
+            assertTaskText(task, "Completed", completionDate);
+            chooseDate(friday);
+            assertTaskText(task, "Incomplete", correctedDueDate);
+            chooseDate(sunday);
+            assertTaskText(task, "Completed", correctedDueDate);
+            onView(inTask(task, completionDate)).perform(scrollTo()).check(matches(isDisplayed()));
+            onView(inTask(task, "Undo completion")).perform(scrollTo(), click());
+            assertTaskText(task, "Incomplete", correctedDueDate);
+            onView(inTask(task, "Due today")).perform(scrollTo()).check(matches(isDisplayed()));
+            chooseDate(saturday);
+            assertTaskText(task, "Incomplete", correctedDueDate);
+            onView(inTask(task, completionDate)).check(doesNotExist());
+        }
+    }
+
+    @Test
+    public void futureDeadlineShowsActualCompletionAfterFinishingEarly() {
+        LocalDate today = LocalDate.now();
+        LocalDate due = today.plusDays(2);
+        DateTimeFormatter dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM);
+        String task = "Finished early " + UUID.randomUUID();
+        String dueDate = "Due Date: " + due.format(dateFormat);
+        String completionDate = "Completion Date: " + today.format(dateFormat);
+
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            enterNewTaskTitle(task);
+            pickEditorDate("Set Due Date", due);
+            saveTask();
+            chooseDate(due);
+            assertTaskText(task, "Incomplete", dueDate);
+            onView(inTask(task, "Due today")).perform(scrollTo()).check(matches(isDisplayed()));
+            onView(inTask(task, "Mark complete")).check(doesNotExist());
+
+            onView(withText("Back to Today")).perform(scrollTo(), click());
+            onView(inTask(task, "Mark complete")).perform(scrollTo(), click());
+            assertTaskText(task, "Completed", completionDate);
+            chooseDate(today.plusDays(1));
+            onView(withText(task)).check(doesNotExist());
+            chooseDate(due);
+            assertTaskText(task, "Completed", dueDate);
+            onView(inTask(task, completionDate)).perform(scrollTo()).check(matches(isDisplayed()));
+            onView(inTask(task, "Due today")).check(doesNotExist());
         }
     }
 
