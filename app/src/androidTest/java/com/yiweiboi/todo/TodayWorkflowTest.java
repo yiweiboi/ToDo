@@ -20,6 +20,7 @@ import static org.hamcrest.Matchers.allOf;
 import android.view.View;
 import android.widget.DatePicker;
 
+import androidx.lifecycle.Lifecycle;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -31,6 +32,7 @@ import org.junit.runner.RunWith;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.util.TimeZone;
 import java.util.UUID;
 
 @RunWith(AndroidJUnit4.class)
@@ -55,10 +57,8 @@ public class TodayWorkflowTest {
             onView(withText("Today")).check(matches(isDisplayed()));
             onView(withText(date)).check(matches(isDisplayed()));
             assertTaskText(earlierTask, "Incomplete", "Start Date: " + yesterdayDate);
-            onView(withText("Add task")).perform(scrollTo(), click());
-            onView(withId(R.id.task_title)).inRoot(isDialog())
-                    .perform(replaceText(task), closeSoftKeyboard());
-            onView(withText("Save")).inRoot(isDialog()).perform(click());
+            enterNewTaskTitle(task);
+            saveTask();
             assertTaskText(task, "Incomplete", "Start Date: " + date);
 
             onView(inTask(task, "Mark complete")).perform(scrollTo(), click());
@@ -83,6 +83,38 @@ public class TodayWorkflowTest {
     }
 
     @Test
+    public void todayShowsScheduledAndCarriedTasksWhenLocalDateAdvances() {
+        TimeZone original = TimeZone.getDefault();
+        // Fixed offsets a full day apart advance the app's date without changing the device clock.
+        TimeZone.setDefault(TimeZone.getTimeZone("GMT-12:00"));
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            LocalDate firstDay = LocalDate.now();
+            LocalDate nextDay = firstDay.plusDays(1);
+            DateTimeFormatter dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM);
+            String carried = "Carry " + UUID.randomUUID();
+            String scheduled = "Scheduled " + UUID.randomUUID();
+
+            enterNewTaskTitle(carried);
+            saveTask();
+            enterNewTaskTitle(scheduled);
+            pickEditorDate("Start Date: Today", nextDay);
+            saveTask();
+            assertTaskText(carried, "Incomplete", "Start Date: " + firstDay.format(dateFormat));
+            onView(withText(scheduled)).check(doesNotExist());
+
+            app.moveToState(Lifecycle.State.CREATED);
+            TimeZone.setDefault(TimeZone.getTimeZone("GMT+12:00"));
+            app.moveToState(Lifecycle.State.RESUMED);
+            onView(withText(nextDay.format(dateFormat))).perform(scrollTo())
+                    .check(matches(isDisplayed()));
+            assertTaskText(carried, "Incomplete", "Start Date: " + firstDay.format(dateFormat));
+            assertTaskText(scheduled, "Incomplete", "Start Date: " + nextDay.format(dateFormat));
+        } finally {
+            TimeZone.setDefault(original);
+        }
+    }
+
+    @Test
     public void backdateCompletionAndUndoAcrossDailyLists() {
         LocalDate today = LocalDate.now();
         LocalDate start = today.minusDays(3);
@@ -92,10 +124,8 @@ public class TodayWorkflowTest {
         String task = "Backdated task " + UUID.randomUUID();
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
-            onView(withText("Add task")).perform(scrollTo(), click());
-            onView(withId(R.id.task_title)).inRoot(isDialog())
-                    .perform(replaceText(task), closeSoftKeyboard());
-            pickEditorDate("Start Date: " + today.format(dateFormat), start);
+            enterNewTaskTitle(task);
+            pickEditorDate("Start Date: Today", start);
             saveTask();
             assertTaskText(task, "Incomplete", "Start Date: " + start.format(dateFormat));
 
@@ -137,6 +167,12 @@ public class TodayWorkflowTest {
 
     private void saveTask() {
         onView(withText("Save")).inRoot(isDialog()).perform(click());
+    }
+
+    private void enterNewTaskTitle(String title) {
+        onView(withText("Add task")).perform(scrollTo(), click());
+        onView(withId(R.id.task_title)).inRoot(isDialog())
+                .perform(replaceText(title), closeSoftKeyboard());
     }
 
     private void chooseDate(LocalDate date) {

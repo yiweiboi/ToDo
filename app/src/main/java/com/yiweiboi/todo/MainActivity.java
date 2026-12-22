@@ -196,7 +196,7 @@ public final class MainActivity extends Activity {
 
         TaskEditor(TaskStore.Task task) {
             this.task = task;
-            startDate = task == null ? LocalDate.now() : task.startDate();
+            startDate = task == null ? null : task.startDate();
             completionDate = task == null ? null : task.completionDate();
         }
 
@@ -219,12 +219,13 @@ public final class MainActivity extends Activity {
 
             TextView error = label("", 14, android.R.color.holo_red_dark, false);
             error.setVisibility(View.GONE);
-            Button start = button(R.string.choose_date, view -> pickDate(startDate, picked -> {
+            Button start = button(R.string.choose_date, view -> pickDate(effectiveStartDate(), picked -> {
                 startDate = picked;
                 ((Button) view).setText(getString(R.string.start_date, format(picked)));
                 error.setVisibility(View.GONE);
             }));
-            start.setText(getString(R.string.start_date, format(startDate)));
+            String startText = startDate == null ? getString(R.string.today) : format(startDate);
+            start.setText(getString(R.string.start_date, startText));
             addSpaced(input, start, 6);
             if (task != null) {
                 Button completion = button(R.string.set_completion_date, view ->
@@ -255,7 +256,7 @@ public final class MainActivity extends Activity {
                             showDay();
                         }
                     }));
-            if (title != null) {
+            if (task == null) {
                 title.requestFocus();
                 dialog.getWindow().setSoftInputMode(
                         WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
@@ -264,33 +265,28 @@ public final class MainActivity extends Activity {
         }
 
         private boolean save(EditText title, TextView error) {
-            if (title != null) {
+            if (task == null) {
                 String name = title.getText().toString().trim();
                 if (name.isEmpty()) {
                     title.setError(getString(R.string.title_required));
                     return false;
                 }
-                tasks.add(name, startDate);
+                tasks.add(name, effectiveStartDate());
                 return true;
             }
-            int dateError = completionDateError();
-            if (dateError != 0) {
-                error.setText(dateError);
-                error.setVisibility(View.VISIBLE);
-                return false;
+            TaskStore.DateUpdate result = tasks.updateDates(
+                    task.id(), startDate, completionDate, LocalDate.now());
+            if (result == TaskStore.DateUpdate.SAVED) {
+                return true;
             }
-            tasks.updateDates(task.id(), startDate, completionDate);
-            return true;
+            error.setText(result == TaskStore.DateUpdate.COMPLETION_BEFORE_START
+                    ? R.string.completion_before_start : R.string.completion_in_future);
+            error.setVisibility(View.VISIBLE);
+            return false;
         }
 
-        private int completionDateError() {
-            if (completionDate == null) {
-                return 0;
-            }
-            if (completionDate.isBefore(startDate)) {
-                return R.string.completion_before_start;
-            }
-            return completionDate.isAfter(LocalDate.now()) ? R.string.completion_in_future : 0;
+        private LocalDate effectiveStartDate() {
+            return startDate == null ? LocalDate.now() : startDate;
         }
     }
 

@@ -67,7 +67,13 @@ final class TaskStore extends SQLiteOpenHelper {
                 new String[]{Long.toString(id), today.toString()});
     }
 
-    void updateDates(long id, LocalDate startDate, LocalDate completionDate) {
+    DateUpdate updateDates(long id, LocalDate startDate, LocalDate completionDate, LocalDate today) {
+        if (completionDate != null && completionDate.isBefore(startDate)) {
+            return DateUpdate.COMPLETION_BEFORE_START;
+        }
+        if (completionDate != null && completionDate.isAfter(today)) {
+            return DateUpdate.COMPLETION_IN_FUTURE;
+        }
         ContentValues values = new ContentValues();
         values.put("start_date", startDate.toString());
         if (completionDate == null) {
@@ -76,6 +82,7 @@ final class TaskStore extends SQLiteOpenHelper {
             values.put("completion_date", completionDate.toString());
         }
         updateTask(id, values);
+        return DateUpdate.SAVED;
     }
 
     void undoCompletion(long id) {
@@ -86,6 +93,12 @@ final class TaskStore extends SQLiteOpenHelper {
 
     private void updateTask(long id, ContentValues values) {
         getWritableDatabase().update("tasks", values, "id = ?", new String[]{Long.toString(id)});
+    }
+
+    enum DateUpdate {
+        SAVED,
+        COMPLETION_BEFORE_START,
+        COMPLETION_IN_FUTURE
     }
 
     record Task(long id, String title, LocalDate startDate, LocalDate completionDate) {
