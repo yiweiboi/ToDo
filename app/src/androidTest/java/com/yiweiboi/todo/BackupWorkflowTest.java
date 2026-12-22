@@ -1,0 +1,244 @@
+package com.yiweiboi.todo;
+
+import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.action.ViewActions.closeSoftKeyboard;
+import static androidx.test.espresso.action.ViewActions.replaceText;
+import static androidx.test.espresso.action.ViewActions.scrollTo;
+import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
+import static androidx.test.espresso.assertion.ViewAssertions.matches;
+import static androidx.test.espresso.contrib.PickerActions.setDate;
+import static androidx.test.espresso.matcher.RootMatchers.isDialog;
+import static androidx.test.espresso.matcher.ViewMatchers.hasDescendant;
+import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
+import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
+import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.withId;
+import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static androidx.test.platform.app.InstrumentationRegistry.getInstrumentation;
+import static org.hamcrest.Matchers.allOf;
+import static org.junit.Assert.fail;
+
+import android.app.UiAutomation;
+import android.content.Context;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.DatePicker;
+import android.widget.EditText;
+
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.espresso.ViewInteraction;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
+import java.time.temporal.TemporalAdjusters;
+import java.util.UUID;
+import java.util.function.Predicate;
+
+@RunWith(AndroidJUnit4.class)
+public class BackupWorkflowTest {
+    @Test
+    public void restoresTaskHistoryAndBothEntriesOnAnEmptyInstallation() throws Exception {
+        LocalDate completion = LocalDate.now().with(TemporalAdjusters.previous(DayOfWeek.SATURDAY));
+        LocalDate start = completion.minusDays(3);
+        LocalDate due = completion.minusDays(2);
+        String task = "Send the application";
+        String unfinished = "Pack lunch";
+        String daily = "Sent the application.\n\nRésumé attached.";
+        String weekly = "This week\n\nMade time to reflect.";
+        String filename = "todo-test-" + UUID.randomUUID() + ".json";
+        Context context = getInstrumentation().getTargetContext();
+        Path databaseDirectory = context.getDatabasePath("todo.db").toPath().getParent();
+        Path testDirectory = Files.createTempDirectory(context.getCacheDir().toPath(), "backup-test-");
+        Path original = testDirectory.resolve("original");
+        if (Files.exists(databaseDirectory)) {
+            Files.move(databaseDirectory, original);
+        }
+
+        try {
+            try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+                addTask(task, start, due);
+                taskText(task, "Edit dates").perform(scrollTo(), click());
+                pickTaskDate("Set Completion Date", completion);
+                onView(withText("Save")).inRoot(isDialog()).perform(click());
+                addTask(unfinished, start, null);
+                chooseDate(completion);
+                tap("Daily Entry");
+                onView(isAssignableFrom(EditText.class)).inRoot(isDialog())
+                        .perform(replaceText(daily), closeSoftKeyboard());
+                onView(withText("Done")).inRoot(isDialog()).perform(click());
+                tap("Weekly Entry");
+                onView(isAssignableFrom(EditText.class)).perform(replaceText(weekly), closeSoftKeyboard());
+                tap("Back to day");
+                tap("Back to Today");
+                openBackupAction("Export backup");
+                openDownloads();
+                Bundle name = new Bundle();
+                name.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, filename);
+                waitForNode("backup filename editor", node -> node.isEditable()
+                        && node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, name));
+                clickExternalText("Save");
+                waitForText("Backup exported.");
+                onView(withText("OK")).inRoot(isDialog()).perform(click());
+            }
+
+            clearFixtureDatabase(context, databaseDirectory);
+            try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+                onView(withText("No tasks for this day.")).perform(scrollTo()).check(matches(isDisplayed()));
+                openBackupAction("Restore backup");
+                openDownloads();
+                clickExternalText(filename);
+                waitForText("Backup restored.");
+                onView(withText("OK")).inRoot(isDialog()).perform(click());
+            }
+
+            try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+                chooseDate(completion);
+                assertTaskText(task, "Completed Late");
+                assertTaskText(task, "Start Date: " + format(start, FormatStyle.MEDIUM));
+                assertTaskText(task, "Due Date: " + format(due, FormatStyle.MEDIUM));
+                assertTaskText(task, "Completion Date: " + format(completion, FormatStyle.MEDIUM));
+                assertTaskText(unfinished, "Incomplete");
+                taskText(unfinished, "Due Date: " + format(due, FormatStyle.MEDIUM)).check(doesNotExist());
+                onView(withText(daily)).perform(scrollTo()).check(matches(isDisplayed()));
+                chooseDate(completion.minusDays(1));
+                assertTaskText(task, "Overdue");
+                tap("Weekly Entry");
+                onView(isAssignableFrom(EditText.class)).check(matches(withText(weekly)));
+                tap("Show " + format(completion, FormatStyle.FULL));
+                assertTaskText(task, "Completed Late");
+                assertTaskText(unfinished, "Incomplete");
+                onView(withText(daily)).perform(scrollTo()).check(matches(isDisplayed()));
+            }
+        } finally {
+            clearFixtureDatabase(context, databaseDirectory);
+            if (Files.exists(original)) {
+                Files.move(original, databaseDirectory);
+            }
+            Files.delete(testDirectory);
+            try (var ignored = getInstrumentation().getUiAutomation().executeShellCommand(
+                    "rm -f /sdcard/Download/" + filename)) {
+                // The file picker saves the exported fixture outside the app database.
+            }
+        }
+    }
+
+    private void clearFixtureDatabase(Context context, Path directory) throws Exception {
+        if (Files.exists(directory)) {
+            context.deleteDatabase("todo.db");
+            Files.delete(directory);
+        }
+    }
+
+    private void openBackupAction(String action) {
+        tap("Backup");
+        onView(withText(action)).inRoot(isDialog()).perform(click());
+    }
+
+    private void addTask(String title, LocalDate start, LocalDate due) {
+        tap("Add task");
+        onView(withId(R.id.task_title)).inRoot(isDialog()).perform(replaceText(title), closeSoftKeyboard());
+        pickTaskDate("Start Date: Today", start);
+        if (due != null) {
+            pickTaskDate("Set Due Date", due);
+        }
+        onView(withText("Save")).inRoot(isDialog()).perform(click());
+    }
+
+    private void pickTaskDate(String control, LocalDate date) {
+        onView(withText(control)).inRoot(isDialog()).perform(scrollTo(), click());
+        confirmDate(date);
+    }
+
+    private void chooseDate(LocalDate date) {
+        tap("Choose date");
+        confirmDate(date);
+    }
+
+    private void confirmDate(LocalDate date) {
+        onView(isAssignableFrom(DatePicker.class)).inRoot(isDialog())
+                .perform(setDate(date.getYear(), date.getMonthValue(), date.getDayOfMonth()));
+        onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click());
+    }
+
+    private void assertTaskText(String title, String text) {
+        taskText(title, text).perform(scrollTo()).check(matches(isDisplayed()));
+    }
+
+    private ViewInteraction taskText(String title, String text) {
+        return onView(allOf(withText(text), isDescendantOfA(allOf(withId(R.id.task_row),
+                hasDescendant(withText(title))))));
+    }
+
+    private String format(LocalDate day, FormatStyle style) {
+        return day.format(DateTimeFormatter.ofLocalizedDate(style));
+    }
+
+    private void tap(String text) {
+        onView(withText(text)).perform(scrollTo(), click());
+    }
+
+    private void openDownloads() {
+        waitForNode("file picker locations", node -> node.getContentDescription() != null
+                && "Show roots".contentEquals(node.getContentDescription()) && clickAncestor(node));
+        clickExternalText("Downloads");
+    }
+
+    private void clickExternalText(String text) {
+        waitForNode(text, node -> node.getText() != null
+                && text.equalsIgnoreCase(node.getText().toString()) && clickAncestor(node));
+    }
+
+    private boolean clickAncestor(AccessibilityNodeInfo node) {
+        for (AccessibilityNodeInfo item = node; item != null; item = item.getParent()) {
+            if (item.isClickable() && item.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void waitForText(String text) {
+        waitForNode(text, node -> hasText(node, text));
+    }
+
+    private boolean hasText(AccessibilityNodeInfo node, String text) {
+        return node.getText() != null && text.contentEquals(node.getText());
+    }
+
+    private void waitForNode(String description, Predicate<AccessibilityNodeInfo> action) {
+        UiAutomation automation = getInstrumentation().getUiAutomation();
+        long deadline = SystemClock.uptimeMillis() + 10_000;
+        do {
+            if (visit(automation.getRootInActiveWindow(), action)) {
+                return;
+            }
+            SystemClock.sleep(100);
+        } while (SystemClock.uptimeMillis() < deadline);
+        fail("Could not find " + description);
+    }
+
+    private boolean visit(AccessibilityNodeInfo node, Predicate<AccessibilityNodeInfo> action) {
+        if (node == null) {
+            return false;
+        }
+        if (action.test(node)) {
+            return true;
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            if (visit(node.getChild(i), action)) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

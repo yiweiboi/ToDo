@@ -3,14 +3,19 @@ package com.yiweiboi.todo;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
+import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.database.sqlite.SQLiteException;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -28,6 +33,9 @@ import android.widget.TextView;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
@@ -39,6 +47,8 @@ import java.util.function.Consumer;
 public final class MainActivity extends Activity {
     private static final String SELECTED_DAY = "selectedDay";
     private static final String WEEK_START = "weekStart";
+    private static final int EXPORT_BACKUP = 1;
+    private static final int RESTORE_BACKUP = 2;
 
     private TodoStore store;
     private ScrollView scroll;
@@ -49,6 +59,8 @@ public final class MainActivity extends Activity {
     private LocalDate weekStart;
     private final Set<LocalDate> expandedDays = new HashSet<>();
     private AlertDialog dailyEntryEditor;
+    private AlertDialog backupProgress;
+    private BackupJob backupJob;
     private OnBackInvokedCallback weeklyBack;
     private final BroadcastReceiver calendarChanges = new BroadcastReceiver() {
         @Override
@@ -109,6 +121,9 @@ public final class MainActivity extends Activity {
         if (state != null && state.getString(WEEK_START) != null) {
             showWeeklyEntry(LocalDate.parse(state.getString(WEEK_START)));
         }
+        if (getLastNonConfigurationInstance() instanceof BackupJob job) {
+            watchBackup(job);
+        }
     }
 
     @Override
@@ -150,6 +165,10 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         unregisterWeeklyBack();
+        if (backupJob != null) {
+            backupJob.observer = null;
+            backupProgress.dismiss();
+        }
         if (dailyEntryEditor != null) {
             dailyEntryEditor.setOnDismissListener(null);
             dailyEntryEditor.dismiss();
@@ -159,6 +178,9 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshScreen() {
+        if (backupJob != null) {
+            return;
+        }
         if (weekStart == null) {
             showDay();
         } else {
@@ -177,7 +199,9 @@ public final class MainActivity extends Activity {
         page.addView(heading);
         page.addView(label(format(day), 16, R.color.muted, false));
         addSpaced(page, button(R.string.choose_date, view -> chooseDate(day)), 12);
-        if (!isToday) {
+        if (isToday) {
+            page.addView(button(R.string.backup, view -> showBackupOptions()));
+        } else {
             page.addView(button(R.string.back_to_today, view -> selectDay(null)));
         }
         if (!day.isAfter(today)) {
@@ -203,6 +227,117 @@ public final class MainActivity extends Activity {
         }
 
         addTasks(page, day, today, true);
+    }
+
+    private void showBackupOptions() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.backup)
+                .setItems(new String[]{getString(R.string.export_backup), getString(R.string.restore_backup)},
+                        (dialog, option) -> chooseBackupFile(option == 0 ? EXPORT_BACKUP : RESTORE_BACKUP))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void chooseBackupFile(int request) {
+        boolean exporting = request == EXPORT_BACKUP;
+        Intent picker = new Intent(exporting ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+        picker.setType(exporting ? "application/json" : "*/*");
+        if (exporting) {
+            picker.putExtra(Intent.EXTRA_TITLE, "todo-backup-" + LocalDate.now() + ".json");
+        }
+        try {
+            startActivityForResult(picker, request);
+        } catch (ActivityNotFoundException e) {
+            showBackupMessage(R.string.backup_no_picker);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if ((request == EXPORT_BACKUP || request == RESTORE_BACKUP)
+                && result == RESULT_OK && data != null && data.getData() != null && backupJob == null) {
+            BackupJob job = new BackupJob();
+            watchBackup(job);
+            job.start(getApplicationContext(), data.getData(), request == EXPORT_BACKUP);
+        }
+    }
+
+    @Override
+    public Object onRetainNonConfigurationInstance() {
+        return backupJob;
+    }
+
+    private void watchBackup(BackupJob job) {
+        backupJob = job;
+        backupProgress = new AlertDialog.Builder(this)
+                .setMessage(R.string.backup_working)
+                .setCancelable(false)
+                .show();
+        job.observer = this::finishBackup;
+        if (job.result != 0) {
+            finishBackup(job.result);
+        }
+    }
+
+    private void finishBackup(int message) {
+        backupJob.observer = null;
+        backupJob = null;
+        backupProgress.dismiss();
+        backupProgress = null;
+        refreshScreen();
+        showBackupMessage(message);
+    }
+
+    private void showBackupMessage(int message) {
+        new AlertDialog.Builder(this)
+                .setMessage(message)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
+    private static final class BackupJob {
+        private Consumer<Integer> observer;
+        private int result;
+
+        void start(Context context, Uri file, boolean exporting) {
+            Handler main = new Handler(Looper.getMainLooper());
+            new Thread(() -> {
+                int message = transfer(context, file, exporting);
+                main.post(() -> {
+                    result = message;
+                    if (observer != null) {
+                        observer.accept(message);
+                    }
+                });
+            }, "ToDo backup").start();
+        }
+
+        private int transfer(Context context, Uri file, boolean exporting) {
+            try (TodoStore store = new TodoStore(context)) {
+                var db = store.getWritableDatabase();
+                if (exporting) {
+                    try (OutputStream output = context.getContentResolver().openOutputStream(file)) {
+                        if (output != null) {
+                            TodoBackup.exportTo(db, output);
+                            return R.string.backup_exported;
+                        }
+                    }
+                } else {
+                    try (InputStream input = context.getContentResolver().openInputStream(file)) {
+                        if (input != null) {
+                            return TodoBackup.restoreFrom(db, input)
+                                    ? R.string.backup_restored : R.string.backup_requires_empty;
+                        }
+                    }
+                }
+            } catch (IOException | SQLiteException | SecurityException e) {
+                return exporting ? R.string.backup_export_failed : R.string.backup_restore_failed;
+            }
+            return exporting ? R.string.backup_export_failed : R.string.backup_restore_failed;
+        }
     }
 
     private void addTasks(LinearLayout container, LocalDate day, LocalDate today, boolean editable) {

@@ -1,0 +1,178 @@
+package com.yiweiboi.todo;
+
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.util.JsonReader;
+import android.util.JsonToken;
+import android.util.JsonWriter;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+final class TodoBackup {
+    private static final String FORMAT = "todo-backup-1";
+    private static final List<Section> SECTIONS = Arrays.asList(
+            new Section("tasks", Arrays.asList("id", "title", "start_date", "due_date", "completion_date")),
+            new Section("daily_entries", Arrays.asList("day", "body")),
+            new Section("weekly_entries", Arrays.asList("day", "body")));
+
+    private TodoBackup() { }
+
+    static void exportTo(SQLiteDatabase db, OutputStream output) throws IOException {
+        try (JsonWriter writer = new JsonWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8))) {
+            db.beginTransactionNonExclusive();
+            try {
+                writer.beginObject();
+                writer.name("format").value(FORMAT);
+                for (Section section : SECTIONS) {
+                    writeSection(db, writer, section);
+                }
+                writer.endObject();
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
+            }
+        }
+    }
+
+    private static void writeSection(SQLiteDatabase db, JsonWriter writer, Section section) throws IOException {
+        writer.name(section.table()).beginArray();
+        try (Cursor rows = db.query(section.table(), section.columns().toArray(new String[0]),
+                null, null, null, null, section.columns().get(0))) {
+            while (rows.moveToNext()) {
+                writer.beginObject();
+                for (int i = 0; i < section.columns().size(); i++) {
+                    String column = section.columns().get(i);
+                    writer.name(column);
+                    if (column.equals("id")) {
+                        writer.value(rows.getLong(i));
+                    } else {
+                        writer.value(rows.getString(i));
+                    }
+                }
+                writer.endObject();
+            }
+        }
+        writer.endArray();
+    }
+
+    static boolean restoreFrom(SQLiteDatabase db, InputStream input) throws IOException {
+        db.beginTransactionNonExclusive();
+        try {
+            try (JsonReader reader = new JsonReader(new InputStreamReader(input, StandardCharsets.UTF_8.newDecoder()))) {
+                if (hasRecords(db)) {
+                    return false;
+                }
+                readBackup(db, reader);
+            }
+            db.setTransactionSuccessful();
+            return true;
+        } catch (IllegalStateException | DateTimeParseException | NumberFormatException e) {
+            throw new IOException("Invalid ToDo backup", e);
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    private static boolean hasRecords(SQLiteDatabase db) {
+        try (Cursor rows = db.rawQuery("""
+                SELECT 1 FROM tasks
+                UNION ALL SELECT 1 FROM daily_entries
+                UNION ALL SELECT 1 FROM weekly_entries
+                LIMIT 1
+                """, null)) {
+            return rows.moveToFirst();
+        }
+    }
+
+    private static void readBackup(SQLiteDatabase db, JsonReader reader) throws IOException {
+        Set<String> fields = new HashSet<>();
+        reader.beginObject();
+        while (reader.hasNext()) {
+            String field = readName(reader, fields);
+            if (field.equals("format")) {
+                if (!FORMAT.equals(readString(reader))) {
+                    throw new IOException("Unsupported ToDo backup format");
+                }
+            } else {
+                Section section = SECTIONS.stream().filter(item -> item.table().equals(field)).findFirst()
+                        .orElseThrow(() -> new IOException("Unknown backup section"));
+                readSection(db, reader, section);
+            }
+        }
+        reader.endObject();
+        if (fields.size() != SECTIONS.size() + 1 || reader.peek() != JsonToken.END_DOCUMENT) {
+            throw new IOException("Invalid or incomplete ToDo backup");
+        }
+    }
+
+    private static void readSection(SQLiteDatabase db, JsonReader reader, Section section) throws IOException {
+        reader.beginArray();
+        while (reader.hasNext()) {
+            ContentValues row = new ContentValues();
+            Set<String> columns = new HashSet<>();
+            reader.beginObject();
+            while (reader.hasNext()) {
+                String column = readName(reader, columns);
+                if (!section.columns().contains(column)) {
+                    throw new IOException("Unknown backup field");
+                }
+                if (column.equals("id")) {
+                    if (reader.peek() != JsonToken.NUMBER) {
+                        throw new IOException("Expected a task ID");
+                    }
+                    row.put(column, Long.parseLong(reader.nextString()));
+                } else if (reader.peek() == JsonToken.NULL
+                        && (column.equals("due_date") || column.equals("completion_date"))) {
+                    reader.nextNull();
+                    row.putNull(column);
+                } else {
+                    String value = readString(reader);
+                    if (column.equals("day") || column.endsWith("_date")) {
+                        LocalDate date = LocalDate.parse(value);
+                        if (!date.toString().equals(value) || (section.table().equals("weekly_entries")
+                                && date.getDayOfWeek() != DayOfWeek.MONDAY)) {
+                            throw new IOException("Invalid backup date");
+                        }
+                    }
+                    row.put(column, value);
+                }
+            }
+            reader.endObject();
+            if (columns.size() != section.columns().size()) {
+                throw new IOException("Missing backup field");
+            }
+            db.insertOrThrow(section.table(), null, row);
+        }
+        reader.endArray();
+    }
+
+    private static String readName(JsonReader reader, Set<String> names) throws IOException {
+        String name = reader.nextName();
+        if (!names.add(name)) {
+            throw new IOException("Duplicate backup field");
+        }
+        return name;
+    }
+
+    private static String readString(JsonReader reader) throws IOException {
+        if (reader.peek() != JsonToken.STRING) {
+            throw new IOException("Expected text in ToDo backup");
+        }
+        return reader.nextString();
+    }
+
+    private record Section(String table, List<String> columns) { }
+}

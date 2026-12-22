@@ -4,6 +4,12 @@ ToDo is an offline Android app for personal planning. It opens on the device’s
 
 The daily list shows each task’s status as of the selected day. Tasks completed after their Due Date show as **Completed Late** on the Completion Date. Use **Edit dates** to correct dates or **Undo completion** to reopen a task. Daily lists reflect those changes using the task’s current dates, which are saved on the device.
 
+## Move your records to another phone
+
+On **Today**, open **Backup** and choose **Export backup**. Save the JSON file to a local folder. It contains all tasks and their dates, Daily Entries, and Weekly Entries.
+
+Transfer the file to your new phone. In a fresh installation of ToDo, open **Backup**, choose **Restore backup**, and select the file. Both actions work offline without an account.
+
 ## Build and test
 
 Use JDK 17 and Android SDK Platform 35. Set `ANDROID_HOME` to your SDK directory or open the project in Android Studio to configure the SDK. On Windows, run `gradlew.bat` in place of `./gradlew`.
@@ -13,4 +19,4 @@ Use JDK 17 and Android SDK Platform 35. Set `ANDROID_HOME` to your SDK directory
 ./gradlew connectedDebugAndroidTest
 ```
 
-The UI tests require an Android device or emulator running API 26 or higher. They exercise task creation, rollover, date navigation, future scheduling, deadline validation, early and late completion, historical date corrections, undo, and reopening the app with a saved task.
+The UI tests require an Android device or emulator running API 26 or higher. They exercise task creation, rollover, date navigation, future scheduling, deadline validation, early and late completion, historical date corrections, undo, saved journal entries, and an offline backup round trip through the Android file picker.

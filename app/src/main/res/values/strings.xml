@@ -4,6 +4,16 @@
     <string name="selected_day">Selected day</string>
     <string name="choose_date">Choose date</string>
     <string name="back_to_today">Back to Today</string>
+    <string name="backup">Backup</string>
+    <string name="export_backup">Export backup</string>
+    <string name="restore_backup">Restore backup</string>
+    <string name="backup_working">Working with your backup…</string>
+    <string name="backup_exported">Backup exported.</string>
+    <string name="backup_restored">Backup restored.</string>
+    <string name="backup_requires_empty">Restore requires an empty installation of ToDo.</string>
+    <string name="backup_export_failed">Could not write the backup. Choose another location and try again.</string>
+    <string name="backup_restore_failed">Could not restore the backup. Choose a complete ToDo backup file and try again.</string>
+    <string name="backup_no_picker">Android could not open the file picker.</string>
     <string name="daily_entry">Daily Entry</string>
     <string name="daily_entry_hint">Write about this day</string>
     <string name="weekly_entry">Weekly Entry</string>
