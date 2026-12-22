@@ -11,7 +11,10 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -34,6 +37,7 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
     private LinearLayout page;
     private LocalDate selectedDay;
+    private AlertDialog dailyEntryEditor;
     private final BroadcastReceiver calendarChanges = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -102,6 +106,9 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (dailyEntryEditor != null) {
+            dailyEntryEditor.dismiss();
+        }
         tasks.close();
         super.onDestroy();
     }
@@ -119,6 +126,9 @@ public final class MainActivity extends Activity {
         addSpaced(page, button(R.string.choose_date, view -> chooseDate(day)), 12);
         if (!isToday) {
             page.addView(button(R.string.back_to_today, view -> selectDay(null)));
+        }
+        if (!day.isAfter(today)) {
+            addSpaced(page, button(R.string.daily_entry, view -> showDailyEntry(day)), 6);
         }
 
         TextView tasksHeading = label(getString(R.string.tasks), 23, R.color.ink, true);
@@ -138,6 +148,48 @@ public final class MainActivity extends Activity {
         for (TaskStore.Task task : records) {
             addSpaced(page, taskRow(task, day, isToday), 12);
         }
+    }
+
+    private void showDailyEntry(LocalDate day) {
+        LinearLayout input = new LinearLayout(this);
+        input.setOrientation(LinearLayout.VERTICAL);
+        input.setPadding(dp(24), dp(8), dp(24), 0);
+        input.addView(label(format(day), 16, R.color.muted, false));
+
+        EditText entry = new EditText(this);
+        entry.setHint(R.string.daily_entry_hint);
+        entry.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        entry.setGravity(Gravity.TOP | Gravity.START);
+        entry.setMinLines(4);
+        entry.setMaxLines(10);
+        entry.setText(tasks.dailyEntry(day));
+        entry.setSelection(entry.length());
+        entry.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence text, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(Editable text) {
+                tasks.saveDailyEntry(day, text.toString());
+            }
+        });
+        addSpaced(input, entry, 6);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.daily_entry)
+                .setView(input)
+                .setPositiveButton(R.string.done, null)
+                .create();
+        dailyEntryEditor = dialog;
+        dialog.setOnDismissListener(ignored -> dailyEntryEditor = null);
+        entry.requestFocus();
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        dialog.show();
     }
 
     private View taskRow(TaskStore.Task task, LocalDate day, boolean isToday) {

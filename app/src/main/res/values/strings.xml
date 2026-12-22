@@ -4,6 +4,9 @@
     <string name="selected_day">Selected day</string>
     <string name="choose_date">Choose date</string>
     <string name="back_to_today">Back to Today</string>
+    <string name="daily_entry">Daily Entry</string>
+    <string name="daily_entry_hint">Write about this day</string>
+    <string name="done">Done</string>
     <string name="tasks">Tasks</string>
     <string name="add_task">Add task</string>
     <string name="task_title">Task title</string>

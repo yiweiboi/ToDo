@@ -12,7 +12,7 @@ import java.util.List;
 
 final class TaskStore extends SQLiteOpenHelper {
     TaskStore(Context context) {
-        super(context, "todo.db", null, 2);
+        super(context, "todo.db", null, 3);
     }
 
     @Override
@@ -26,13 +26,40 @@ final class TaskStore extends SQLiteOpenHelper {
                     due_date TEXT CHECK (due_date >= start_date)
                 )
                 """);
+        createDailyEntries(db);
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion == 1) {
+        if (oldVersion < 2) {
             db.execSQL("ALTER TABLE tasks ADD COLUMN due_date TEXT CHECK (due_date >= start_date)");
         }
+        if (oldVersion < 3) {
+            createDailyEntries(db);
+        }
+    }
+
+    private void createDailyEntries(SQLiteDatabase db) {
+        db.execSQL("""
+                CREATE TABLE daily_entries (
+                    day TEXT PRIMARY KEY NOT NULL,
+                    body TEXT NOT NULL
+                )
+                """);
+    }
+
+    String dailyEntry(LocalDate day) {
+        try (Cursor rows = getReadableDatabase().query("daily_entries", new String[]{"body"},
+                "day = ?", new String[]{day.toString()}, null, null, null)) {
+            return rows.moveToFirst() ? rows.getString(0) : "";
+        }
+    }
+
+    void saveDailyEntry(LocalDate day, String body) {
+        ContentValues values = new ContentValues();
+        values.put("day", day.toString());
+        values.put("body", body);
+        getWritableDatabase().replaceOrThrow("daily_entries", null, values);
     }
 
     List<Task> forDay(LocalDate day, LocalDate today) {
