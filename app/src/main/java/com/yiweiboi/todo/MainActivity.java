@@ -13,35 +13,48 @@ import android.os.Build;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.time.temporal.TemporalAdjusters;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 public final class MainActivity extends Activity {
     private static final String SELECTED_DAY = "selectedDay";
+    private static final String WEEK_START = "weekStart";
 
     private TodoStore store;
     private ScrollView scroll;
     private LinearLayout page;
+    private LinearLayout weeklyHeader;
     private LocalDate selectedDay;
+    private LocalDate weekStart;
+    private final Set<LocalDate> expandedDays = new HashSet<>();
     private AlertDialog dailyEntryEditor;
+    private OnBackInvokedCallback weeklyBack;
     private final BroadcastReceiver calendarChanges = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            showDay();
+            refreshScreen();
         }
     };
 
@@ -53,22 +66,37 @@ public final class MainActivity extends Activity {
             selectedDay = LocalDate.parse(state.getString(SELECTED_DAY));
         }
 
+        LinearLayout screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setFocusableInTouchMode(true);
+        weeklyHeader = new LinearLayout(this);
+        weeklyHeader.setOrientation(LinearLayout.VERTICAL);
+        weeklyHeader.setPadding(dp(20), dp(12), dp(20), 0);
+        weeklyHeader.setVisibility(View.GONE);
+        screen.addView(weeklyHeader);
+
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(20), dp(20), dp(20), dp(24));
         scroll.addView(page);
+        screen.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
-            scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+            screen.setOnApplyWindowInsetsListener((view, insets) -> {
                 var safe = insets.getInsets(WindowInsets.Type.systemBars()
-                        | WindowInsets.Type.displayCutout());
+                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
                 return insets;
             });
         }
-        setContentView(scroll);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        setContentView(screen);
+        if (state != null && state.getString(WEEK_START) != null) {
+            showWeeklyEntry(LocalDate.parse(state.getString(WEEK_START)));
+        }
     }
 
     @Override
@@ -87,7 +115,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        showDay();
+        refreshScreen();
     }
 
     @Override
@@ -95,6 +123,9 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(state);
         if (selectedDay != null) {
             state.putString(SELECTED_DAY, selectedDay.toString());
+        }
+        if (weekStart != null) {
+            state.putString(WEEK_START, weekStart.toString());
         }
     }
 
@@ -106,11 +137,20 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        unregisterWeeklyBack();
         if (dailyEntryEditor != null) {
             dailyEntryEditor.dismiss();
         }
         store.close();
         super.onDestroy();
+    }
+
+    private void refreshScreen() {
+        if (weekStart == null) {
+            showDay();
+        } else {
+            showWeekReview();
+        }
     }
 
     private void showDay() {
@@ -129,7 +169,16 @@ public final class MainActivity extends Activity {
         }
         if (!day.isAfter(today)) {
             addSpaced(page, button(R.string.daily_entry, view -> showDailyEntry(day)), 6);
+            String body = store.dailyEntry(day);
+            if (!body.isEmpty()) {
+                TextView preview = label(body, 16, R.color.ink, false);
+                preview.setMaxLines(3);
+                preview.setEllipsize(TextUtils.TruncateAt.END);
+                addSpaced(page, preview, 6);
+            }
         }
+        addSpaced(page, button(R.string.weekly_entry, view ->
+                showWeeklyEntry(day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)))), 6);
 
         TextView tasksHeading = label(getString(R.string.tasks), 23, R.color.ink, true);
         if (Build.VERSION.SDK_INT >= 28) {
@@ -141,12 +190,20 @@ public final class MainActivity extends Activity {
             addSpaced(page, button(R.string.add_task, view -> new TaskEditor(null).show()), 6);
         }
 
+        addTasks(page, day, today, true);
+    }
+
+    private void addTasks(LinearLayout container, LocalDate day, LocalDate today, boolean editable) {
         List<TodoStore.Task> records = store.forDay(day, today);
         if (records.isEmpty()) {
-            addSpaced(page, label(getString(R.string.no_tasks), 16, R.color.muted, false), 12);
+            addSpaced(container, label(getString(R.string.no_tasks), 16, R.color.muted, false), 12);
         }
         for (TodoStore.Task task : records) {
-            addSpaced(page, taskRow(task, day, isToday), 12);
+            LinearLayout row = taskRow(task, day);
+            if (editable) {
+                addTaskActions(row, task, day, day.equals(today));
+            }
+            addSpaced(container, row, 12);
         }
     }
 
@@ -156,14 +213,127 @@ public final class MainActivity extends Activity {
         input.setPadding(dp(24), dp(8), dp(24), 0);
         input.addView(label(format(day), 16, R.color.muted, false));
 
+        EditText entry = entryEditor(R.string.daily_entry_hint, store.dailyEntry(day),
+                4, 10, body -> store.saveDailyEntry(day, body));
+        addSpaced(input, entry, 6);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.daily_entry)
+                .setView(input)
+                .setPositiveButton(R.string.done, null)
+                .create();
+        dailyEntryEditor = dialog;
+        dialog.setOnDismissListener(ignored -> {
+            dailyEntryEditor = null;
+            showDay();
+        });
+        entry.requestFocus();
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        dialog.show();
+    }
+
+    private void showWeeklyEntry(LocalDate monday) {
+        weekStart = monday;
+        weeklyHeader.setVisibility(View.VISIBLE);
+        weeklyHeader.addView(button(R.string.back_to_day, view -> closeWeeklyEntry()));
+        TextView heading = label(getString(R.string.weekly_entry), 26, R.color.ink, true);
+        if (Build.VERSION.SDK_INT >= 28) {
+            heading.setAccessibilityHeading(true);
+        }
+        addSpaced(weeklyHeader, heading, 6);
+        weeklyHeader.addView(label(getString(R.string.week_range, format(monday),
+                format(monday.plusDays(6))), 16, R.color.muted, false));
+        addSpaced(weeklyHeader, entryEditor(R.string.weekly_entry_hint, store.weeklyEntry(monday),
+                3, 4, body -> store.saveWeeklyEntry(monday, body)), 6);
+        showWeekReview();
+        scroll.scrollTo(0, 0);
+        if (Build.VERSION.SDK_INT >= 33) {
+            weeklyBack = this::closeWeeklyEntry;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, weeklyBack);
+        }
+    }
+
+    private void showWeekReview() {
+        page.removeAllViews();
+        for (int offset = 0; offset < 7; offset++) {
+            LocalDate day = weekStart.plusDays(offset);
+            String dateLabel = format(day, FormatStyle.FULL);
+            LinearLayout details = new LinearLayout(this);
+            details.setOrientation(LinearLayout.VERTICAL);
+            Button toggle = button(R.string.show_review_day, null);
+            toggle.setOnClickListener(view -> {
+                if (expandedDays.remove(day)) {
+                    details.removeAllViews();
+                    details.setVisibility(View.GONE);
+                    toggle.setText(getString(R.string.show_review_day, dateLabel));
+                } else {
+                    expandedDays.add(day);
+                    showReviewDay(details, day);
+                    toggle.setText(getString(R.string.hide_review_day, dateLabel));
+                }
+            });
+            boolean expanded = expandedDays.contains(day);
+            toggle.setText(getString(expanded ? R.string.hide_review_day : R.string.show_review_day,
+                    dateLabel));
+            details.setVisibility(expanded ? View.VISIBLE : View.GONE);
+            if (expanded) {
+                showReviewDay(details, day);
+            }
+            addSpaced(page, toggle, 6);
+            page.addView(details);
+        }
+    }
+
+    private void showReviewDay(LinearLayout details, LocalDate day) {
+        String body = store.dailyEntry(day);
+        if (!body.isEmpty()) {
+            addSpaced(details, label(getString(R.string.daily_entry), 16, R.color.ink, true), 6);
+            addSpaced(details, label(body, 16, R.color.ink, false), 4);
+        }
+        addTasks(details, day, LocalDate.now(), false);
+        details.setVisibility(View.VISIBLE);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (weekStart != null) {
+            closeWeeklyEntry();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    private void closeWeeklyEntry() {
+        getSystemService(InputMethodManager.class)
+                .hideSoftInputFromWindow(weeklyHeader.getWindowToken(), 0);
+        unregisterWeeklyBack();
+        weekStart = null;
+        expandedDays.clear();
+        weeklyHeader.removeAllViews();
+        weeklyHeader.setVisibility(View.GONE);
+        showDay();
+        scroll.scrollTo(0, 0);
+    }
+
+    private void unregisterWeeklyBack() {
+        if (Build.VERSION.SDK_INT >= 33 && weeklyBack != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(weeklyBack);
+            weeklyBack = null;
+        }
+    }
+
+    private EditText entryEditor(int hint, String body, int minLines, int maxLines,
+                                 Consumer<String> save) {
         EditText entry = new EditText(this);
-        entry.setHint(R.string.daily_entry_hint);
+        entry.setHint(hint);
         entry.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         entry.setGravity(Gravity.TOP | Gravity.START);
-        entry.setMinLines(4);
-        entry.setMaxLines(10);
-        entry.setText(store.dailyEntry(day));
+        entry.setMinLines(minLines);
+        entry.setMaxLines(maxLines);
+        entry.setText(body);
         entry.setSelection(entry.length());
         entry.addTextChangedListener(new TextWatcher() {
             @Override
@@ -174,25 +344,13 @@ public final class MainActivity extends Activity {
 
             @Override
             public void afterTextChanged(Editable text) {
-                store.saveDailyEntry(day, text.toString());
+                save.accept(text.toString());
             }
         });
-        addSpaced(input, entry, 6);
-
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(R.string.daily_entry)
-                .setView(input)
-                .setPositiveButton(R.string.done, null)
-                .create();
-        dailyEntryEditor = dialog;
-        dialog.setOnDismissListener(ignored -> dailyEntryEditor = null);
-        entry.requestFocus();
-        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
-                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        dialog.show();
+        return entry;
     }
 
-    private View taskRow(TodoStore.Task task, LocalDate day, boolean isToday) {
+    private LinearLayout taskRow(TodoStore.Task task, LocalDate day) {
         LinearLayout row = new LinearLayout(this);
         row.setId(R.id.task_row);
         row.setOrientation(LinearLayout.VERTICAL);
@@ -226,6 +384,12 @@ public final class MainActivity extends Activity {
         if (completed) {
             row.addView(label(getString(R.string.completion_date, format(task.completionDate())),
                     14, R.color.muted, false));
+        }
+        return row;
+    }
+
+    private void addTaskActions(LinearLayout row, TodoStore.Task task, LocalDate day, boolean isToday) {
+        if (task.isCompleteAsOf(day)) {
             addSpaced(row, button(R.string.undo_completion, view -> {
                 store.undoCompletion(task.id());
                 showDay();
@@ -237,7 +401,6 @@ public final class MainActivity extends Activity {
             }), 6);
         }
         addSpaced(row, button(R.string.edit_dates, view -> new TaskEditor(task).show()), 6);
-        return row;
     }
 
     private void chooseDate(LocalDate day) {
@@ -414,7 +577,11 @@ public final class MainActivity extends Activity {
     }
 
     private String format(LocalDate date) {
-        return date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+        return format(date, FormatStyle.MEDIUM);
+    }
+
+    private String format(LocalDate date, FormatStyle style) {
+        return date.format(DateTimeFormatter.ofLocalizedDate(style)
                 .withLocale(getResources().getConfiguration().getLocales().get(0)));
     }
 }

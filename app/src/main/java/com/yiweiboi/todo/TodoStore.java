@@ -12,7 +12,7 @@ import java.util.List;
 
 final class TodoStore extends SQLiteOpenHelper {
     TodoStore(Context context) {
-        super(context, "todo.db", null, 3);
+        super(context, "todo.db", null, 4);
     }
 
     @Override
@@ -27,6 +27,7 @@ final class TodoStore extends SQLiteOpenHelper {
                 )
                 """);
         createDailyEntries(db);
+        createWeeklyEntries(db);
     }
 
     @Override
@@ -36,6 +37,9 @@ final class TodoStore extends SQLiteOpenHelper {
         }
         if (oldVersion < 3) {
             createDailyEntries(db);
+        }
+        if (oldVersion < 4) {
+            createWeeklyEntries(db);
         }
     }
 
@@ -48,18 +52,43 @@ final class TodoStore extends SQLiteOpenHelper {
                 """);
     }
 
+    private void createWeeklyEntries(SQLiteDatabase db) {
+        db.execSQL("""
+                CREATE TABLE weekly_entries (
+                    day TEXT PRIMARY KEY NOT NULL,
+                    body TEXT NOT NULL
+                )
+                """);
+    }
+
     String dailyEntry(LocalDate day) {
-        try (Cursor rows = getReadableDatabase().query("daily_entries", new String[]{"body"},
+        return entry("daily_entries", day);
+    }
+
+    void saveDailyEntry(LocalDate day, String body) {
+        saveEntry("daily_entries", day, body);
+    }
+
+    String weeklyEntry(LocalDate monday) {
+        return entry("weekly_entries", monday);
+    }
+
+    void saveWeeklyEntry(LocalDate monday, String body) {
+        saveEntry("weekly_entries", monday, body);
+    }
+
+    private String entry(String table, LocalDate day) {
+        try (Cursor rows = getReadableDatabase().query(table, new String[]{"body"},
                 "day = ?", new String[]{day.toString()}, null, null, null)) {
             return rows.moveToFirst() ? rows.getString(0) : "";
         }
     }
 
-    void saveDailyEntry(LocalDate day, String body) {
+    private void saveEntry(String table, LocalDate day, String body) {
         ContentValues values = new ContentValues();
         values.put("day", day.toString());
         values.put("body", body);
-        getWritableDatabase().replaceOrThrow("daily_entries", null, values);
+        getWritableDatabase().replaceOrThrow(table, null, values);
     }
 
     List<Task> forDay(LocalDate day, LocalDate today) {
