@@ -10,6 +10,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 final class TodoStore extends SQLiteOpenHelper {
@@ -177,6 +178,19 @@ final class TodoStore extends SQLiteOpenHelper {
         ContentValues values = new ContentValues();
         values.putNull("completion_date");
         updateTask(id, values);
+    }
+
+    void deleteTasks(Collection<Long> ids) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            for (long id : ids) {
+                db.delete("tasks", "id = ?", new String[]{Long.toString(id)});
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
 
     private void updateTask(long id, ContentValues values) {

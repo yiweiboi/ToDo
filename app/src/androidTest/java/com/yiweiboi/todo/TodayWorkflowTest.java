@@ -1,7 +1,9 @@
 package com.yiweiboi.todo;
 
 import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.Espresso.pressBack;
 import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.action.ViewActions.longClick;
 import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
@@ -11,6 +13,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.hasDescendant;
 import static androidx.test.espresso.matcher.ViewMatchers.hasErrorText;
 import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.CalendarActions.chooseDate;
@@ -22,6 +25,7 @@ import static com.yiweiboi.todo.TaskFormActions.chooseTaskStart;
 import static com.yiweiboi.todo.TaskFormActions.clearTaskDate;
 import static com.yiweiboi.todo.TaskFormActions.fullTaskDate;
 import static com.yiweiboi.todo.TaskFormActions.openTaskEditor;
+import static com.yiweiboi.todo.TaskFormActions.openTaskOptions;
 import static com.yiweiboi.todo.TaskFormActions.replaceTaskTitle;
 import static com.yiweiboi.todo.TaskFormActions.saveTaskEdit;
 import static com.yiweiboi.todo.TaskFormActions.startTaskDraft;
@@ -471,6 +475,96 @@ public class TodayWorkflowTest {
             saveTaskEdit();
             onView(inTask(task, "Incomplete")).perform(scrollTo()).check(matches(isDisplayed()));
             onView(inTask(task, completionDate)).check(doesNotExist());
+        }
+    }
+
+    @Test
+    public void singleDeletionRequiresConfirmationAndRemovesTheTaskFromOtherDays() {
+        LocalDate today = LocalDate.now();
+        LocalDate yesterday = today.minusDays(1);
+        String task = "Delete this task " + UUID.randomUUID();
+
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            startTaskDraft(task);
+            chooseTaskStart(today, yesterday);
+            addTask();
+
+            openTaskOptions(task);
+            onView(withText("Edit")).check(matches(isDisplayed()));
+            onView(withText("Delete")).perform(click());
+            onView(withText("Delete task?")).inRoot(isDialog()).check(matches(isDisplayed()));
+            pressBack();
+            onView(withText(task)).check(matches(isDisplayed()));
+
+            openTaskOptions(task);
+            onView(withText("Delete")).perform(click());
+            onView(withText("Delete")).inRoot(isDialog()).perform(click());
+            onView(withText(task)).check(doesNotExist());
+            chooseDate(today, yesterday);
+            onView(withText(task)).check(doesNotExist());
+            openDestination("Weekly Entry");
+            String day = yesterday.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL));
+            onView(withText("Show " + day)).perform(scrollTo(), click());
+            onView(withText(task)).check(doesNotExist());
+        }
+    }
+
+    @Test
+    public void batchDeletionKeepsSelectionOnCancelAndClearsItWhenLeavingTheDay() {
+        LocalDate today = LocalDate.now();
+        LocalDate yesterday = today.minusDays(1);
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String first = "First " + suffix;
+        String second = "Second " + suffix;
+        String keep = "Keep " + suffix;
+
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            for (String task : new String[]{keep, second, first}) {
+                startTaskDraft(task);
+                chooseTaskStart(today, yesterday);
+                addTask();
+            }
+
+            onView(withText(first)).perform(scrollTo(), longClick());
+            onView(withText("1 selected")).perform(scrollTo()).check(matches(isDisplayed()));
+            onView(withContentDescription("Exit selection")).perform(click());
+            onView(withText("1 selected")).check(doesNotExist());
+
+            onView(withText(first)).perform(scrollTo(), longClick());
+            onView(withContentDescription("Previous day")).perform(click());
+            onView(withText("1 selected")).check(doesNotExist());
+            onView(withText(first)).perform(scrollTo()).check(matches(isDisplayed()));
+
+            onView(withText(first)).perform(longClick());
+            onView(withText(second)).perform(scrollTo(), click());
+            onView(withText(keep)).perform(scrollTo(), click(), click());
+            onView(withText("Daily Entry")).perform(scrollTo()).check(matches(isDisplayed()));
+            onView(withText("2 selected")).perform(scrollTo()).check(matches(isDisplayed()));
+            onView(withText("Delete")).perform(scrollTo(), click());
+            onView(withText("Delete 2 tasks?")).inRoot(isDialog()).check(matches(isDisplayed()));
+            onView(withText("Cancel")).inRoot(isDialog()).perform(click());
+            onView(withText("2 selected")).perform(scrollTo()).check(matches(isDisplayed()));
+            onView(withText(first)).perform(scrollTo()).check(matches(isDisplayed()));
+            onView(withText(second)).perform(scrollTo()).check(matches(isDisplayed()));
+            onView(withText("Delete")).perform(scrollTo(), click());
+            onView(withText("Delete")).inRoot(isDialog()).perform(click());
+            onView(withText("2 selected")).check(doesNotExist());
+            onView(withText(first)).check(doesNotExist());
+            onView(withText(second)).check(doesNotExist());
+            onView(withText(keep)).perform(scrollTo()).check(matches(isDisplayed()));
+
+            onView(withContentDescription("Next day")).perform(click());
+            onView(withText(first)).check(doesNotExist());
+            onView(withText(second)).check(doesNotExist());
+            onView(withText(keep)).perform(scrollTo()).check(matches(isDisplayed()));
+
+            onView(withContentDescription("Previous day")).perform(click());
+            openDestination("Weekly Entry");
+            String day = yesterday.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL));
+            onView(withText("Show " + day)).perform(scrollTo(), click());
+            onView(withText(first)).check(doesNotExist());
+            onView(withText(second)).check(doesNotExist());
+            onView(withText(keep)).perform(scrollTo()).check(matches(isDisplayed()));
         }
     }
 

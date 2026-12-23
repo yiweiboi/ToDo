@@ -60,6 +60,16 @@
     <string name="task_options">Task options</string>
     <string name="edit">Edit</string>
     <string name="edit_task">Edit task</string>
+    <string name="delete">Delete</string>
+    <plurals name="delete_tasks">
+        <item quantity="one">Delete task?</item>
+        <item quantity="other">Delete %d tasks?</item>
+    </plurals>
+    <string name="delete_tasks_message">The selected tasks will be permanently deleted.</string>
+    <string name="task_delete_failed">Could not delete the tasks. Try again.</string>
+    <string name="tasks_selected">%d selected</string>
+    <string name="exit_selection_symbol" translatable="false">×</string>
+    <string name="exit_selection">Exit selection</string>
     <string name="undo_completion">Undo completion</string>
     <string name="completion_before_start">Completion Date cannot be before Start Date</string>
     <string name="completion_in_future">Completion Date cannot be in the future</string>

@@ -28,12 +28,14 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
@@ -71,9 +73,12 @@ public final class MainActivity extends Activity {
     private LocalDate weekStart;
     private boolean backupOpen;
     private final Set<LocalDate> expandedDays = new HashSet<>();
+    private final Set<Long> selectedTasks = new HashSet<>();
+    private LocalDate taskSelectionDay;
     private MonthCalendar dateCalendar;
     private TaskForm taskForm;
     private AlertDialog dailyEntryEditor;
+    private AlertDialog taskDeletionDialog;
     private AlertDialog backupProgress;
     private BackupJob backupJob;
     private OnBackInvokedCallback backCallback;
@@ -192,6 +197,9 @@ public final class MainActivity extends Activity {
             dailyEntryEditor.setOnDismissListener(null);
             dailyEntryEditor.dismiss();
         }
+        if (taskDeletionDialog != null) {
+            taskDeletionDialog.dismiss();
+        }
         if (dateCalendar != null) {
             dateCalendar.dismiss();
         }
@@ -222,6 +230,13 @@ public final class MainActivity extends Activity {
     private void showDay() {
         LocalDate today = LocalDate.now();
         LocalDate day = currentDay(today);
+        if (taskSelectionDay != null && !day.equals(taskSelectionDay)) {
+            clearTaskSelection();
+            if (taskDeletionDialog != null) {
+                taskDeletionDialog.cancel();
+            }
+        }
+        updateBackCallback();
         boolean isToday = day.equals(today);
         page.removeAllViews();
 
@@ -231,12 +246,17 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 28) {
             tasksHeading.setAccessibilityHeading(true);
         }
-        page.addView(tasksHeading);
-        if (isToday) {
+        Runnable selectionChanged = null;
+        if (taskSelectionDay == null) {
+            page.addView(tasksHeading);
+        } else {
+            selectionChanged = addTaskSelectionHeading(tasksHeading);
+        }
+        if (isToday && selectionChanged == null) {
             addSpaced(page, button(R.string.add, view -> new TaskForm().show(null)), 6);
         }
 
-        addTasks(page, day, today, true);
+        addTasks(page, day, today, true, selectionChanged);
         if (!day.isAfter(today)) {
             addSpaced(page, button(R.string.daily_entry, view -> showDailyEntry(day)), 20);
             String body = store.dailyEntry(day);
@@ -247,6 +267,32 @@ public final class MainActivity extends Activity {
             preview.setEllipsize(TextUtils.TruncateAt.END);
             addSpaced(page, preview, 6);
         }
+    }
+
+    private Runnable addTaskSelectionHeading(TextView tasksHeading) {
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout title = new LinearLayout(this);
+        title.setOrientation(LinearLayout.VERTICAL);
+        title.addView(tasksHeading);
+        TextView count = label("", 16, R.color.ink, false);
+        count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        title.addView(count);
+        header.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        Button delete = button(R.string.delete,
+                view -> confirmTaskDeletion(new HashSet<>(selectedTasks)));
+        header.addView(delete);
+        Button exit = button(R.string.exit_selection_symbol, view -> exitTaskSelection());
+        exit.setContentDescription(getString(R.string.exit_selection));
+        header.addView(exit);
+        page.addView(header);
+
+        Runnable update = () -> {
+            count.setText(getString(R.string.tasks_selected, selectedTasks.size()));
+            delete.setEnabled(!selectedTasks.isEmpty());
+        };
+        update.run();
+        return update;
     }
 
     private void addDailyHeader(LinearLayout screen) {
@@ -343,6 +389,9 @@ public final class MainActivity extends Activity {
     }
 
     private void setDailyNavigation(boolean enabled) {
+        if (!enabled) {
+            clearTaskSelection();
+        }
         dailyHeader.setVisibility(enabled ? View.VISIBLE : View.GONE);
         drawer.setDrawerLockMode(enabled ? DrawerLayout.LOCK_MODE_UNLOCKED
                 : DrawerLayout.LOCK_MODE_LOCKED_CLOSED, Gravity.LEFT);
@@ -467,16 +516,15 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void addTasks(LinearLayout container, LocalDate day, LocalDate today, boolean editable) {
+    private void addTasks(LinearLayout container, LocalDate day, LocalDate today, boolean editable,
+                          Runnable selectionChanged) {
         List<TodoStore.Task> records = store.forDay(day, today);
         if (records.isEmpty()) {
             addSpaced(container, label(getString(R.string.no_tasks), 16, R.color.muted, false), 12);
         }
         for (TodoStore.Task task : records) {
-            LinearLayout row = taskRow(task, day, editable);
-            if (editable) {
-                addTaskActions(row, task, day, day.equals(today));
-            }
+            LinearLayout row = editable ? dailyTaskRow(task, day, today, selectionChanged)
+                    : taskRow(task, day, null);
             addSpaced(container, row, 12);
         }
     }
@@ -564,7 +612,7 @@ public final class MainActivity extends Activity {
             addSpaced(details, label(getString(R.string.daily_entry), 16, R.color.ink, true), 6);
             addSpaced(details, label(body, 16, R.color.ink, false), 4);
         }
-        addTasks(details, day, LocalDate.now(), false);
+        addTasks(details, day, LocalDate.now(), false, null);
     }
 
     @Override
@@ -575,6 +623,8 @@ public final class MainActivity extends Activity {
             closeWeeklyEntry();
         } else if (backupOpen) {
             closeBackup();
+        } else if (taskSelectionDay != null) {
+            exitTaskSelection();
         } else {
             super.onBackPressed();
         }
@@ -599,7 +649,8 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT < 33) {
             return;
         }
-        if (weekStart == null && !backupOpen && !drawer.isDrawerOpen(Gravity.LEFT)) {
+        if (weekStart == null && !backupOpen && taskSelectionDay == null
+                && !drawer.isDrawerOpen(Gravity.LEFT)) {
             unregisterBackCallback();
         } else if (backCallback == null) {
             backCallback = this::onBackPressed;
@@ -641,7 +692,7 @@ public final class MainActivity extends Activity {
         return entry;
     }
 
-    private LinearLayout taskRow(TodoStore.Task task, LocalDate day, boolean editable) {
+    private LinearLayout taskRow(TodoStore.Task task, LocalDate day, View control) {
         LinearLayout row = new LinearLayout(this);
         row.setId(R.id.task_row);
         row.setOrientation(LinearLayout.VERTICAL);
@@ -655,15 +706,8 @@ public final class MainActivity extends Activity {
         heading.setGravity(Gravity.CENTER_VERTICAL);
         heading.addView(label(task.title(), 18, R.color.ink, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        if (editable) {
-            Button options = new Button(this, null, android.R.attr.borderlessButtonStyle);
-            options.setText("\u22ee");
-            options.setTextSize(24);
-            options.setTextColor(getColor(R.color.accent));
-            options.setContentDescription(getString(R.string.task_options));
-            options.setPadding(0, 0, 0, 0);
-            options.setOnClickListener(anchor -> showTaskMenu(anchor, task));
-            heading.addView(options, dp(48), dp(48));
+        if (control != null) {
+            heading.addView(control, dp(48), dp(48));
         }
         row.addView(heading);
         boolean completed = task.isCompleteAsOf(day);
@@ -693,6 +737,60 @@ public final class MainActivity extends Activity {
         return row;
     }
 
+    private LinearLayout dailyTaskRow(TodoStore.Task task, LocalDate day, LocalDate today,
+                                       Runnable selectionChanged) {
+        if (selectionChanged != null) {
+            CheckBox check = new CheckBox(this);
+            check.setContentDescription(task.title());
+            check.setChecked(selectedTasks.contains(task.id()));
+            LinearLayout row = taskRow(task, day, check);
+            updateTaskHighlight(row, check.isChecked());
+            check.setOnCheckedChangeListener((view, checked) -> {
+                if (checked) {
+                    selectedTasks.add(task.id());
+                } else {
+                    selectedTasks.remove(task.id());
+                }
+                updateTaskHighlight(row, checked);
+                selectionChanged.run();
+            });
+            row.setOnClickListener(view -> check.toggle());
+            return row;
+        }
+
+        Button options = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        options.setText("\u22ee");
+        options.setTextSize(24);
+        options.setTextColor(getColor(R.color.accent));
+        options.setContentDescription(getString(R.string.task_options));
+        options.setPadding(0, 0, 0, 0);
+        options.setOnClickListener(anchor -> showTaskMenu(anchor, task));
+        LinearLayout row = taskRow(task, day, options);
+        row.setOnLongClickListener(view -> {
+            taskSelectionDay = day;
+            selectedTasks.add(task.id());
+            showDay();
+            return true;
+        });
+        addTaskActions(row, task, day, day.equals(today));
+        return row;
+    }
+
+    private void updateTaskHighlight(LinearLayout row, boolean selected) {
+        GradientDrawable background = (GradientDrawable) row.getBackground();
+        background.setStroke(selected ? dp(2) : 0, getColor(R.color.accent));
+    }
+
+    private void clearTaskSelection() {
+        taskSelectionDay = null;
+        selectedTasks.clear();
+    }
+
+    private void exitTaskSelection() {
+        clearTaskSelection();
+        showDay();
+    }
+
     private void addTaskActions(LinearLayout row, TodoStore.Task task, LocalDate day, boolean isToday) {
         if (task.isCompleteAsOf(day)) {
             addSpaced(row, button(R.string.undo_completion, view -> {
@@ -713,7 +811,29 @@ public final class MainActivity extends Activity {
             new TaskForm().edit(task);
             return true;
         });
+        menu.getMenu().add(R.string.delete).setOnMenuItemClickListener(item -> {
+            confirmTaskDeletion(Collections.singleton(task.id()));
+            return true;
+        });
         menu.show();
+    }
+
+    private void confirmTaskDeletion(Set<Long> ids) {
+        taskDeletionDialog = new AlertDialog.Builder(this)
+                .setTitle(getResources().getQuantityString(R.plurals.delete_tasks, ids.size(), ids.size()))
+                .setMessage(R.string.delete_tasks_message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.delete, (dialog, which) -> {
+                    try {
+                        store.deleteTasks(ids);
+                        exitTaskSelection();
+                    } catch (SQLiteException failure) {
+                        Toast.makeText(this, R.string.task_delete_failed, Toast.LENGTH_LONG).show();
+                    }
+                })
+                .create();
+        taskDeletionDialog.setOnDismissListener(dialog -> taskDeletionDialog = null);
+        taskDeletionDialog.show();
     }
 
     private void chooseDate() {
@@ -731,6 +851,7 @@ public final class MainActivity extends Activity {
     }
 
     private void selectDay(LocalDate day) {
+        clearTaskSelection();
         selectedDay = LocalDate.now().equals(day) ? null : day;
         showDay();
         scroll.scrollTo(0, 0);

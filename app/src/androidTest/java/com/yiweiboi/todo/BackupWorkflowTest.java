@@ -3,6 +3,7 @@ package com.yiweiboi.todo;
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.action.ViewActions.closeSoftKeyboard;
+import static androidx.test.espresso.action.ViewActions.longClick;
 import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
@@ -59,6 +60,8 @@ public class BackupWorkflowTest {
         LocalDate due = completion.minusDays(2);
         String task = "Send the application";
         String unfinished = "Pack lunch";
+        String deletedFirst = "Old reminder";
+        String deletedSecond = "Duplicate reminder";
         String daily = "Sent the application.\n\nRésumé attached.";
         String weekly = "This week\n\nMade time to reflect.";
         String filename = "todo-test-" + UUID.randomUUID() + ".json";
@@ -77,6 +80,12 @@ public class BackupWorkflowTest {
                 chooseTaskCompletion(null, completion);
                 saveTaskEdit();
                 addTask(unfinished, start, null);
+                addTask(deletedFirst, start, null);
+                addTask(deletedSecond, start, null);
+                onView(withText(deletedFirst)).perform(scrollTo(), longClick());
+                tap(deletedSecond);
+                tap("Delete");
+                onView(withText("Delete")).inRoot(isDialog()).perform(click());
                 chooseDate(LocalDate.now(), completion);
                 tap("Daily Entry");
                 onView(isAssignableFrom(EditText.class)).inRoot(isDialog())
@@ -115,6 +124,8 @@ public class BackupWorkflowTest {
                 assertTaskText(task, "Due Date: " + format(due, FormatStyle.MEDIUM));
                 assertTaskText(task, "Completion Date: " + format(completion, FormatStyle.MEDIUM));
                 assertTaskText(unfinished, "Incomplete");
+                onView(withText(deletedFirst)).check(doesNotExist());
+                onView(withText(deletedSecond)).check(doesNotExist());
                 taskText(unfinished, "Due Date: " + format(due, FormatStyle.MEDIUM)).check(doesNotExist());
                 onView(withText(daily)).perform(scrollTo()).check(matches(isDisplayed()));
                 chooseDate(completion, completion.minusDays(1));

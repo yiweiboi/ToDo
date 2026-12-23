@@ -33,10 +33,14 @@ final class TaskFormActions {
     }
 
     static void openTaskEditor(String title) {
+        openTaskOptions(title);
+        onView(withText("Edit")).perform(click());
+    }
+
+    static void openTaskOptions(String title) {
         onView(allOf(withContentDescription("Task options"), isDescendantOfA(
                 allOf(withId(R.id.task_row), hasDescendant(withText(title))))))
                 .perform(scrollTo(), click());
-        onView(withText("Edit")).perform(click());
     }
 
     static void chooseTaskStart(LocalDate current, LocalDate target) {
