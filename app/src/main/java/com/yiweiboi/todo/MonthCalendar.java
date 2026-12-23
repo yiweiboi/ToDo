@@ -58,6 +58,10 @@ final class MonthCalendar {
     }
 
     void show(int title, Consumer<LocalDate> onConfirmed, Runnable onDismissed) {
+        show(title, onConfirmed, onDismissed, null);
+    }
+
+    void show(int title, Consumer<LocalDate> onConfirmed, Runnable onDismissed, Runnable onCleared) {
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
         int inset = dp(12);
@@ -92,12 +96,15 @@ final class MonthCalendar {
         dayScroll.addView(days);
         content.addView(dayScroll, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
 
-        dialog = new AlertDialog.Builder(context)
+        AlertDialog.Builder builder = new AlertDialog.Builder(context)
                 .setTitle(title)
                 .setView(content)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.confirm_date, (ignored, which) -> onConfirmed.accept(selection))
-                .show();
+                .setPositiveButton(R.string.confirm_date, (ignored, which) -> onConfirmed.accept(selection));
+        if (onCleared != null) {
+            builder.setNeutralButton(R.string.clear_date, (ignored, which) -> onCleared.run());
+        }
+        dialog = builder.show();
         dialog.setOnDismissListener(ignored -> onDismissed.run());
         showMonth();
     }

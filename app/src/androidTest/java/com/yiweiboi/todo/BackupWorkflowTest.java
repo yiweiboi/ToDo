@@ -17,6 +17,9 @@ import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.CalendarActions.chooseDate;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
+import static com.yiweiboi.todo.TaskFormActions.chooseTaskDue;
+import static com.yiweiboi.todo.TaskFormActions.chooseTaskStart;
+import static com.yiweiboi.todo.TaskFormActions.openTaskForm;
 import static androidx.test.platform.app.InstrumentationRegistry.getInstrumentation;
 import static org.hamcrest.Matchers.allOf;
 import static org.junit.Assert.fail;
@@ -70,7 +73,10 @@ public class BackupWorkflowTest {
             try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
                 addTask(task, start, due);
                 taskText(task, "Edit dates").perform(scrollTo(), click());
-                pickTaskDate("Set Completion Date", completion);
+                onView(withText("Set Completion Date")).inRoot(isDialog()).perform(scrollTo(), click());
+                onView(isAssignableFrom(DatePicker.class)).inRoot(isDialog()).perform(setDate(
+                        completion.getYear(), completion.getMonthValue(), completion.getDayOfMonth()));
+                onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click());
                 onView(withText("Save")).inRoot(isDialog()).perform(click());
                 addTask(unfinished, start, null);
                 chooseDate(LocalDate.now(), completion);
@@ -148,24 +154,12 @@ public class BackupWorkflowTest {
     }
 
     private void addTask(String title, LocalDate start, LocalDate due) {
-        tap("Add task");
-        onView(withId(R.id.task_title)).inRoot(isDialog()).perform(replaceText(title), closeSoftKeyboard());
-        pickTaskDate("Start Date: Today", start);
+        openTaskForm(title);
+        chooseTaskStart(LocalDate.now(), start);
         if (due != null) {
-            pickTaskDate("Set Due Date", due);
+            chooseTaskDue(null, start, due);
         }
-        onView(withText("Save")).inRoot(isDialog()).perform(click());
-    }
-
-    private void pickTaskDate(String control, LocalDate date) {
-        onView(withText(control)).inRoot(isDialog()).perform(scrollTo(), click());
-        confirmDate(date);
-    }
-
-    private void confirmDate(LocalDate date) {
-        onView(isAssignableFrom(DatePicker.class)).inRoot(isDialog())
-                .perform(setDate(date.getYear(), date.getMonthValue(), date.getDayOfMonth()));
-        onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click());
+        TaskFormActions.addTask();
     }
 
     private void assertTaskText(String title, String text) {

@@ -23,6 +23,10 @@ final class CalendarActions {
 
     static void chooseDate(LocalDate source, LocalDate target) {
         openDestination("Choose Date");
+        selectAndConfirm(source, target);
+    }
+
+    static void selectAndConfirm(LocalDate source, LocalDate target) {
         browseMonths(source, target);
         tapDate(target);
         onView(withText("Confirm")).inRoot(isDialog()).perform(click());

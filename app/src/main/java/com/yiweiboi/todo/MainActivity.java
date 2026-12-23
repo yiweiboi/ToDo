@@ -3,6 +3,7 @@ package com.yiweiboi.todo;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
+import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -23,6 +24,7 @@ import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
@@ -69,6 +71,7 @@ public final class MainActivity extends Activity {
     private boolean backupOpen;
     private final Set<LocalDate> expandedDays = new HashSet<>();
     private MonthCalendar dateCalendar;
+    private Dialog addTaskForm;
     private AlertDialog dailyEntryEditor;
     private AlertDialog backupProgress;
     private BackupJob backupJob;
@@ -121,15 +124,7 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         FrameLayout root = new FrameLayout(this);
         addDrawer(root, screen);
-        if (Build.VERSION.SDK_INT >= 30) {
-            getWindow().setDecorFitsSystemWindows(false);
-            root.setOnApplyWindowInsetsListener((view, insets) -> {
-                var safe = insets.getInsets(WindowInsets.Type.systemBars()
-                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
-                return insets;
-            });
-        }
+        applyWindowInsets(getWindow(), root);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         setContentView(root);
         if (state != null && state.getString(WEEK_START) != null) {
@@ -193,6 +188,9 @@ public final class MainActivity extends Activity {
         if (dateCalendar != null) {
             dateCalendar.dismiss();
         }
+        if (addTaskForm != null) {
+            addTaskForm.dismiss();
+        }
         store.close();
         super.onDestroy();
     }
@@ -225,7 +223,7 @@ public final class MainActivity extends Activity {
         }
         page.addView(tasksHeading);
         if (isToday) {
-            addSpaced(page, button(R.string.add_task, view -> new TaskEditor(null).show()), 6);
+            addSpaced(page, button(R.string.add, view -> new NewTaskForm().show()), 6);
         }
 
         addTasks(page, day, today, true);
@@ -712,6 +710,110 @@ public final class MainActivity extends Activity {
         scroll.scrollTo(0, 0);
     }
 
+    private final class NewTaskForm {
+        private LocalDate startDate = LocalDate.now();
+        private LocalDate dueDate;
+
+        void show() {
+            Dialog dialog = new Dialog(MainActivity.this, R.style.AppTheme);
+            dialog.setTitle(R.string.add_task);
+            addTaskForm = dialog;
+            dialog.setOnDismissListener(ignored -> addTaskForm = null);
+
+            LinearLayout form = new LinearLayout(MainActivity.this);
+            form.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout actions = new LinearLayout(MainActivity.this);
+            actions.setPadding(dp(16), dp(8), dp(16), 0);
+            actions.addView(button(android.R.string.cancel, view -> dialog.dismiss()));
+            actions.addView(new View(MainActivity.this), new LinearLayout.LayoutParams(0, 0, 1));
+            form.addView(actions);
+
+            LinearLayout input = new LinearLayout(MainActivity.this);
+            input.setOrientation(LinearLayout.VERTICAL);
+            input.setPadding(dp(20), dp(12), dp(20), dp(20));
+            EditText title = new EditText(MainActivity.this);
+            title.setId(R.id.task_title);
+            title.setHint(R.string.task_title);
+            title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            title.setSingleLine(true);
+            addSpaced(input, title, 0);
+
+            TextView error = label("", 14, android.R.color.holo_red_dark, false);
+            error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            error.setVisibility(View.GONE);
+
+            Button start = button(R.string.choose_start_date, view ->
+                    openCalendar(R.string.choose_start_date, startDate, picked -> {
+                        startDate = picked;
+                        ((Button) view).setText(taskDate(R.string.start_date, startDate));
+                        error.setVisibility(View.GONE);
+                    }, null));
+            start.setText(taskDate(R.string.start_date, startDate));
+            addSpaced(input, start, 12);
+
+            Button due = button(R.string.choose_due_date, view -> {
+                Consumer<LocalDate> updateDue = picked -> {
+                    dueDate = picked;
+                    ((Button) view).setText(taskDate(R.string.due_date, dueDate));
+                    error.setVisibility(View.GONE);
+                };
+                openCalendar(R.string.choose_due_date, dueDate == null ? startDate : dueDate,
+                        updateDue, dueDate == null ? null : () -> updateDue.accept(null));
+            });
+            due.setText(taskDate(R.string.due_date, dueDate));
+            addSpaced(input, due, 6);
+            addSpaced(input, error, 6);
+
+            actions.addView(button(R.string.add, view -> {
+                String name = title.getText().toString().trim();
+                if (name.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c))) {
+                    title.requestFocus();
+                    title.setError(getString(R.string.title_required));
+                    return;
+                }
+                if (save(name, error)) {
+                    dialog.dismiss();
+                    showDay();
+                }
+            }));
+
+            ScrollView contents = new ScrollView(MainActivity.this);
+            contents.addView(input);
+            form.addView(contents, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+            dialog.setContentView(form);
+            applyWindowInsets(dialog.getWindow(), form);
+            title.requestFocus();
+            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                    | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            dialog.show();
+        }
+
+        private void openCalendar(int caption, LocalDate initial, Consumer<LocalDate> onPicked,
+                                  Runnable onCleared) {
+            dateCalendar = new MonthCalendar(MainActivity.this, initial, LocalDate.now());
+            dateCalendar.show(caption, onPicked, () -> dateCalendar = null, onCleared);
+        }
+
+        private String taskDate(int field, LocalDate date) {
+            return getString(field, date == null ? getString(R.string.date_not_set)
+                    : format(date, FormatStyle.LONG));
+        }
+
+        private boolean save(String name, TextView error) {
+            try {
+                if (store.add(name, startDate, dueDate) == TodoStore.DateUpdate.SAVED) {
+                    return true;
+                }
+                error.setText(R.string.due_before_start);
+            } catch (SQLiteException failure) {
+                error.setText(R.string.task_add_failed);
+            }
+            error.setVisibility(View.VISIBLE);
+            return false;
+        }
+    }
+
     private final class TaskEditor {
         private final TodoStore.Task task;
         private LocalDate startDate;
@@ -720,37 +822,25 @@ public final class MainActivity extends Activity {
 
         TaskEditor(TodoStore.Task task) {
             this.task = task;
-            startDate = task == null ? null : task.startDate();
-            dueDate = task == null ? null : task.dueDate();
-            completionDate = task == null ? null : task.completionDate();
+            startDate = task.startDate();
+            dueDate = task.dueDate();
+            completionDate = task.completionDate();
         }
 
         void show() {
             LinearLayout input = new LinearLayout(MainActivity.this);
             input.setOrientation(LinearLayout.VERTICAL);
             input.setPadding(dp(24), dp(8), dp(24), 0);
-            EditText title;
-            if (task == null) {
-                title = new EditText(MainActivity.this);
-                title.setId(R.id.task_title);
-                title.setHint(R.string.task_title);
-                title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-                title.setSingleLine(true);
-                addSpaced(input, title, 0);
-            } else {
-                title = null;
-                addSpaced(input, label(task.title(), 18, R.color.ink, true), 0);
-            }
+            addSpaced(input, label(task.title(), 18, R.color.ink, true), 0);
 
             TextView error = label("", 14, android.R.color.holo_red_dark, false);
             error.setVisibility(View.GONE);
-            Button start = button(R.string.choose_date, view -> pickDate(effectiveStartDate(), picked -> {
+            Button start = button(R.string.choose_date, view -> pickDate(startDate, picked -> {
                 startDate = picked;
                 ((Button) view).setText(getString(R.string.start_date, format(picked)));
                 error.setVisibility(View.GONE);
             }));
-            String startText = startDate == null ? getString(R.string.today) : format(startDate);
-            start.setText(getString(R.string.start_date, startText));
+            start.setText(getString(R.string.start_date, format(startDate)));
             addSpaced(input, start, 6);
 
             Button due = button(R.string.set_due_date, null);
@@ -761,7 +851,7 @@ public final class MainActivity extends Activity {
                 error.setVisibility(View.GONE);
             });
             due.setOnClickListener(view ->
-                    pickDate(dueDate == null ? effectiveStartDate() : dueDate, picked -> {
+                    pickDate(dueDate == null ? startDate : dueDate, picked -> {
                         dueDate = picked;
                         due.setText(getString(R.string.due_date, format(picked)));
                         clearDue.setVisibility(View.VISIBLE);
@@ -774,55 +864,39 @@ public final class MainActivity extends Activity {
             addSpaced(input, due, 6);
             addSpaced(input, clearDue, 0);
 
-            if (task != null) {
-                Button completion = button(R.string.set_completion_date, view ->
-                        pickDate(completionDate == null ? LocalDate.now() : completionDate, picked -> {
-                            completionDate = picked;
-                            ((Button) view).setText(getString(R.string.completion_date, format(picked)));
-                            error.setVisibility(View.GONE);
-                        }));
-                if (completionDate != null) {
-                    completion.setText(getString(R.string.completion_date, format(completionDate)));
-                }
-                addSpaced(input, completion, 6);
+            Button completion = button(R.string.set_completion_date, view ->
+                    pickDate(completionDate == null ? LocalDate.now() : completionDate, picked -> {
+                        completionDate = picked;
+                        ((Button) view).setText(getString(R.string.completion_date, format(picked)));
+                        error.setVisibility(View.GONE);
+                    }));
+            if (completionDate != null) {
+                completion.setText(getString(R.string.completion_date, format(completionDate)));
             }
+            addSpaced(input, completion, 6);
             addSpaced(input, error, 6);
 
             ScrollView contents = new ScrollView(MainActivity.this);
             contents.addView(input);
             AlertDialog dialog = new AlertDialog.Builder(MainActivity.this)
-                    .setTitle(task == null ? R.string.add_task : R.string.edit_dates)
+                    .setTitle(R.string.edit_dates)
                     .setView(contents)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.save, null)
                     .create();
             dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                     .setOnClickListener(view -> {
-                        if (save(title, error)) {
+                        if (save(error)) {
                             dialog.dismiss();
                             showDay();
                         }
                     }));
-            if (task == null) {
-                title.requestFocus();
-                dialog.getWindow().setSoftInputMode(
-                        WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
-            }
             dialog.show();
         }
 
-        private boolean save(EditText title, TextView error) {
-            TodoStore.DateUpdate result;
-            if (task == null) {
-                String name = title.getText().toString().trim();
-                if (name.isEmpty()) {
-                    title.setError(getString(R.string.title_required));
-                    return false;
-                }
-                result = store.add(name, effectiveStartDate(), dueDate);
-            } else {
-                result = store.updateDates(task.id(), startDate, dueDate, completionDate, LocalDate.now());
-            }
+        private boolean save(TextView error) {
+            TodoStore.DateUpdate result = store.updateDates(
+                    task.id(), startDate, dueDate, completionDate, LocalDate.now());
             switch (result) {
                 case SAVED -> { return true; }
                 case DUE_BEFORE_START -> error.setText(R.string.due_before_start);
@@ -831,10 +905,6 @@ public final class MainActivity extends Activity {
             }
             error.setVisibility(View.VISIBLE);
             return false;
-        }
-
-        private LocalDate effectiveStartDate() {
-            return startDate == null ? LocalDate.now() : startDate;
         }
     }
 
@@ -867,6 +937,18 @@ public final class MainActivity extends Activity {
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void applyWindowInsets(Window window, View root) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false);
+            root.setOnApplyWindowInsetsListener((view, insets) -> {
+                var safe = insets.getInsets(WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+                return insets;
+            });
+        }
     }
 
     private String format(LocalDate date) {

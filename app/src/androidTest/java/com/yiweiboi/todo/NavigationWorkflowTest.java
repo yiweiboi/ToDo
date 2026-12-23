@@ -123,7 +123,7 @@ public class NavigationWorkflowTest {
         LocalDate today = LocalDate.now();
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             assertDay("Today", today);
-            onView(withText("Add task")).check(matches(isDisplayed()));
+            onView(withText("Add")).check(matches(isDisplayed()));
             onView(withContentDescription("Previous day")).perform(click());
             assertDay("Yesterday", today.minusDays(1));
             onView(withContentDescription("Next day")).perform(click());
