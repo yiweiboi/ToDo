@@ -6,10 +6,14 @@ import static androidx.test.espresso.action.ViewActions.closeSoftKeyboard;
 import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
+import static androidx.test.espresso.matcher.ViewMatchers.hasDescendant;
+import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
+import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.CalendarActions.calendarLocale;
 import static com.yiweiboi.todo.CalendarActions.selectAndConfirm;
+import static org.hamcrest.Matchers.allOf;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -20,24 +24,52 @@ final class TaskFormActions {
 
     static void startTaskDraft(String title) {
         onView(withText("Add")).perform(scrollTo(), click());
+        replaceTaskTitle(title);
+    }
+
+    static void replaceTaskTitle(String title) {
         onView(withId(R.id.task_title)).inRoot(isDialog())
                 .perform(replaceText(title), closeSoftKeyboard());
     }
 
-    static void chooseTaskStart(LocalDate current, LocalDate target) {
-        onView(withText("Start Date: " + fullTaskDate(current))).inRoot(isDialog())
+    static void openTaskEditor(String title) {
+        onView(allOf(withContentDescription("Task options"), isDescendantOfA(
+                allOf(withId(R.id.task_row), hasDescendant(withText(title))))))
                 .perform(scrollTo(), click());
+        onView(withText("Edit")).perform(click());
+    }
+
+    static void chooseTaskStart(LocalDate current, LocalDate target) {
+        openTaskDate("Start Date", current);
         selectAndConfirm(current, target);
     }
 
     static void chooseTaskDue(LocalDate current, LocalDate start, LocalDate target) {
-        String value = current == null ? "Not set" : fullTaskDate(current);
-        onView(withText("Due Date: " + value)).inRoot(isDialog()).perform(scrollTo(), click());
+        openTaskDate("Due Date", current);
         selectAndConfirm(current == null ? start : current, target);
+    }
+
+    static void chooseTaskCompletion(LocalDate current, LocalDate target) {
+        openTaskDate("Completion Date", current);
+        selectAndConfirm(current == null ? LocalDate.now() : current, target);
+    }
+
+    static void clearTaskDate(String field, LocalDate current) {
+        openTaskDate(field, current);
+        onView(withText("Clear")).inRoot(isDialog()).perform(click());
+    }
+
+    private static void openTaskDate(String field, LocalDate current) {
+        String value = current == null ? "Not set" : fullTaskDate(current);
+        onView(withText(field + ": " + value)).inRoot(isDialog()).perform(scrollTo(), click());
     }
 
     static void addTask() {
         onView(withText("Add")).inRoot(isDialog()).perform(click());
+    }
+
+    static void saveTaskEdit() {
+        onView(withText("Done")).inRoot(isDialog()).perform(click());
     }
 
     static String fullTaskDate(LocalDate date) {

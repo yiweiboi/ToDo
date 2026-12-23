@@ -15,10 +15,12 @@ import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.CalendarActions.chooseDate;
-import static com.yiweiboi.todo.CalendarActions.pickTaskEditDate;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
+import static com.yiweiboi.todo.TaskFormActions.chooseTaskCompletion;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskDue;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskStart;
+import static com.yiweiboi.todo.TaskFormActions.openTaskEditor;
+import static com.yiweiboi.todo.TaskFormActions.saveTaskEdit;
 import static com.yiweiboi.todo.TaskFormActions.startTaskDraft;
 import static androidx.test.platform.app.InstrumentationRegistry.getInstrumentation;
 import static org.hamcrest.Matchers.allOf;
@@ -71,9 +73,9 @@ public class BackupWorkflowTest {
         try {
             try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
                 addTask(task, start, due);
-                taskText(task, "Edit dates").perform(scrollTo(), click());
-                pickTaskEditDate("Set Completion Date", completion);
-                onView(withText("Save")).inRoot(isDialog()).perform(click());
+                openTaskEditor(task);
+                chooseTaskCompletion(null, completion);
+                saveTaskEdit();
                 addTask(unfinished, start, null);
                 chooseDate(LocalDate.now(), completion);
                 tap("Daily Entry");

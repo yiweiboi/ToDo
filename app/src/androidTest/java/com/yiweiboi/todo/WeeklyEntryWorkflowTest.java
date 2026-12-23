@@ -15,11 +15,13 @@ import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.CalendarActions.chooseDate;
-import static com.yiweiboi.todo.CalendarActions.pickTaskEditDate;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
 import static com.yiweiboi.todo.TaskFormActions.addTask;
+import static com.yiweiboi.todo.TaskFormActions.chooseTaskCompletion;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskDue;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskStart;
+import static com.yiweiboi.todo.TaskFormActions.openTaskEditor;
+import static com.yiweiboi.todo.TaskFormActions.saveTaskEdit;
 import static com.yiweiboi.todo.TaskFormActions.startTaskDraft;
 import static org.hamcrest.Matchers.allOf;
 
@@ -96,9 +98,9 @@ public class WeeklyEntryWorkflowTest {
             chooseTaskStart(LocalDate.now(), wednesday);
             chooseTaskDue(null, wednesday, thursday);
             addTask();
-            taskText(task, "Edit dates").perform(scrollTo(), click());
-            pickTaskEditDate("Set Completion Date", saturday);
-            onView(withText("Save")).inRoot(isDialog()).perform(click());
+            openTaskEditor(task);
+            chooseTaskCompletion(null, saturday);
+            saveTaskEdit();
 
             chooseDate(LocalDate.now(), wednesday);
             tap("Daily Entry");
@@ -136,9 +138,9 @@ public class WeeklyEntryWorkflowTest {
 
             tap("Back");
             chooseDate(wednesday, saturday);
-            taskText(task, "Edit dates").perform(scrollTo(), click());
-            pickTaskEditDate(dueDate, sunday);
-            onView(withText("Save")).inRoot(isDialog()).perform(click());
+            openTaskEditor(task);
+            chooseTaskDue(thursday, wednesday, sunday);
+            saveTaskEdit();
 
             openWeek();
             toggleDay("Show", friday);
