@@ -30,6 +30,7 @@ import static com.yiweiboi.todo.TaskFormActions.replaceTaskTitle;
 import static com.yiweiboi.todo.TaskFormActions.saveTaskEdit;
 import static com.yiweiboi.todo.TaskFormActions.startTaskDraft;
 import static org.hamcrest.Matchers.allOf;
+import static org.junit.Assert.assertEquals;
 
 import android.view.View;
 
@@ -49,6 +50,7 @@ import java.time.format.FormatStyle;
 import java.time.temporal.TemporalAdjusters;
 import java.util.TimeZone;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @RunWith(AndroidJUnit4.class)
 public class TodayWorkflowTest {
@@ -443,9 +445,7 @@ public class TodayWorkflowTest {
             chooseDate(today, yesterday);
             assertTaskText(correctedTitle, "Completed", "Completion Date: " + date);
             onView(withText(task)).check(doesNotExist());
-            openDestination("Weekly Entry");
-            String weekDay = yesterday.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL));
-            onView(withText("Show " + weekDay)).perform(scrollTo(), click());
+            openWeeklyReviewFor(yesterday);
             assertTaskText(correctedTitle, "Completed", "Completion Date: " + date);
         }
     }
@@ -502,9 +502,7 @@ public class TodayWorkflowTest {
             onView(withText(task)).check(doesNotExist());
             chooseDate(today, yesterday);
             onView(withText(task)).check(doesNotExist());
-            openDestination("Weekly Entry");
-            String day = yesterday.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL));
-            onView(withText("Show " + day)).perform(scrollTo(), click());
+            openWeeklyReviewFor(yesterday);
             onView(withText(task)).check(doesNotExist());
         }
     }
@@ -525,7 +523,11 @@ public class TodayWorkflowTest {
                 addTask();
             }
 
+            AtomicInteger entryPosition = new AtomicInteger();
+            onView(withText("Daily Entry")).check((view, missing) -> entryPosition.set(view.getTop()));
             onView(withText(first)).perform(scrollTo(), longClick());
+            onView(withText("Daily Entry")).check((view, missing) ->
+                    assertEquals(entryPosition.get(), view.getTop()));
             onView(withText("1 selected")).perform(scrollTo()).check(matches(isDisplayed()));
             onView(withContentDescription("Exit selection")).perform(click());
             onView(withText("1 selected")).check(doesNotExist());
@@ -559,13 +561,17 @@ public class TodayWorkflowTest {
             onView(withText(keep)).perform(scrollTo()).check(matches(isDisplayed()));
 
             onView(withContentDescription("Previous day")).perform(click());
-            openDestination("Weekly Entry");
-            String day = yesterday.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL));
-            onView(withText("Show " + day)).perform(scrollTo(), click());
+            openWeeklyReviewFor(yesterday);
             onView(withText(first)).check(doesNotExist());
             onView(withText(second)).check(doesNotExist());
             onView(withText(keep)).perform(scrollTo()).check(matches(isDisplayed()));
         }
+    }
+
+    private void openWeeklyReviewFor(LocalDate day) {
+        openDestination("Weekly Entry");
+        String date = day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL));
+        onView(withText("Show " + date)).perform(scrollTo(), click());
     }
 
     private void assertTaskText(String title, String status, String taskDate) {

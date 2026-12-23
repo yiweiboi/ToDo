@@ -65,7 +65,10 @@
         <item quantity="one">Delete task?</item>
         <item quantity="other">Delete %d tasks?</item>
     </plurals>
-    <string name="delete_tasks_message">The selected tasks will be permanently deleted.</string>
+    <plurals name="delete_tasks_message">
+        <item quantity="one">This task will be permanently deleted.</item>
+        <item quantity="other">The selected tasks will be permanently deleted.</item>
+    </plurals>
     <string name="task_delete_failed">Could not delete the tasks. Try again.</string>
     <string name="tasks_selected">%d selected</string>
     <string name="exit_selection_symbol" translatable="false">×</string>
