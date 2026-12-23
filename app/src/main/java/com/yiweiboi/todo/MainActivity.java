@@ -550,15 +550,24 @@ public final class MainActivity extends Activity {
         input.setPadding(dp(24), dp(8), dp(24), 0);
         input.addView(label(format(day), 16, R.color.muted, false));
 
-        EditText entry = entryEditor(R.string.daily_entry_hint, store.dailyEntry(day),
-                4, 10, body -> store.saveDailyEntry(day, body));
+        String savedBody = store.dailyEntry(day);
+        EditText entry = entryEditor(R.string.daily_entry_hint, savedBody, 4, 10);
         addSpaced(input, entry, 6);
+        Runnable saveDraft = () -> {
+            String draft = entry.getText().toString();
+            if (!draft.equals(savedBody)) {
+                store.saveDailyEntry(day, draft);
+            }
+        };
 
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.daily_entry)
                 .setView(input)
-                .setPositiveButton(R.string.done, null)
+                .setPositiveButton(R.string.done, (ignored, which) -> saveDraft.run())
+                .setNegativeButton(android.R.string.cancel, null)
+                .setOnCancelListener(ignored -> saveDraft.run())
                 .create();
+        dialog.setCanceledOnTouchOutside(true);
         dailyEntryEditor = dialog;
         dialog.setOnDismissListener(ignored -> {
             dailyEntryEditor = null;
@@ -588,8 +597,20 @@ public final class MainActivity extends Activity {
         addSpaced(weeklyHeader, heading, 6);
         weeklyHeader.addView(label(getString(R.string.week_range, format(monday),
                 format(monday.plusDays(6))), 16, R.color.muted, false));
-        addSpaced(weeklyHeader, entryEditor(R.string.weekly_entry_hint, store.weeklyEntry(monday),
-                3, 4, body -> store.saveWeeklyEntry(monday, body)), 6);
+        EditText entry = entryEditor(R.string.weekly_entry_hint, store.weeklyEntry(monday), 3, 4);
+        entry.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence text, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(Editable text) {
+                store.saveWeeklyEntry(monday, text.toString());
+            }
+        });
+        addSpaced(weeklyHeader, entry, 6);
         showWeekReview();
         scroll.scrollTo(0, 0);
     }
@@ -681,8 +702,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private EditText entryEditor(int hint, String body, int minLines, int maxLines,
-                                 Consumer<String> save) {
+    private EditText entryEditor(int hint, String body, int minLines, int maxLines) {
         EditText entry = new EditText(this);
         entry.setHint(hint);
         entry.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -692,18 +712,6 @@ public final class MainActivity extends Activity {
         entry.setMaxLines(maxLines);
         entry.setText(body);
         entry.setSelection(entry.length());
-        entry.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
-
-            @Override
-            public void onTextChanged(CharSequence text, int start, int before, int count) {}
-
-            @Override
-            public void afterTextChanged(Editable text) {
-                save.accept(text.toString());
-            }
-        });
         return entry;
     }
 
