@@ -8,10 +8,12 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.res.ColorStateList;
 import android.database.sqlite.SQLiteException;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -45,10 +47,12 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.time.format.TextStyle;
 import java.time.temporal.ChronoUnit;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -56,6 +60,7 @@ import java.util.function.Function;
 public final class MainActivity extends Activity {
     private static final String SELECTED_DAY = "selectedDay";
     private static final String WEEK_START = "weekStart";
+    private static final String REVIEW_DAY = "reviewDay";
     private static final String BACKUP_OPEN = "backupOpen";
     private static final String TASK_DRAFT = "taskDraft";
     private static final int EXPORT_BACKUP = 1;
@@ -70,10 +75,12 @@ public final class MainActivity extends Activity {
     private TextView dayDate;
     private ScrollView weeklyHeaderScroll;
     private LinearLayout weeklyHeader;
+    private LinearLayout weekStrip;
+    private Button selectedReviewDate;
     private LocalDate selectedDay;
     private LocalDate weekStart;
+    private LocalDate reviewDay;
     private boolean backupOpen;
-    private final Set<LocalDate> expandedDays = new HashSet<>();
     private TaskSelection taskSelection;
     private MonthCalendar dateCalendar;
     private TaskForm taskForm;
@@ -108,7 +115,7 @@ public final class MainActivity extends Activity {
             @Override
             protected void onMeasure(int widthSpec, int heightSpec) {
                 if (MeasureSpec.getMode(heightSpec) == MeasureSpec.AT_MOST) {
-                    // Leave room to expand days when the keyboard or a small window limits height.
+                    // Leave room for the date strip and review when the window height is limited.
                     int editorLimit = MeasureSpec.getSize(heightSpec) * 3 / 5;
                     heightSpec = MeasureSpec.makeMeasureSpec(editorLimit, MeasureSpec.AT_MOST);
                 }
@@ -118,6 +125,12 @@ public final class MainActivity extends Activity {
         weeklyHeaderScroll.addView(weeklyHeader);
         weeklyHeaderScroll.setVisibility(View.GONE);
         screen.addView(weeklyHeaderScroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        weekStrip = new LinearLayout(this);
+        weekStrip.setPadding(dp(8), 0, dp(8), 0);
+        weekStrip.setVisibility(View.GONE);
+        screen.addView(weekStrip, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         scroll = new ScrollView(this);
@@ -134,7 +147,10 @@ public final class MainActivity extends Activity {
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         setContentView(root);
         if (state != null && state.getString(WEEK_START) != null) {
-            renderWeeklyEntry(LocalDate.parse(state.getString(WEEK_START)));
+            LocalDate monday = LocalDate.parse(state.getString(WEEK_START));
+            String savedReviewDay = state.getString(REVIEW_DAY);
+            renderWeeklyEntry(monday, savedReviewDay == null ? selectedDay
+                    : LocalDate.parse(savedReviewDay));
         } else if (state != null && state.getBoolean(BACKUP_OPEN)) {
             showBackup();
         }
@@ -173,6 +189,7 @@ public final class MainActivity extends Activity {
         }
         if (weekStart != null) {
             state.putString(WEEK_START, weekStart.toString());
+            state.putString(REVIEW_DAY, reviewDay.toString());
         }
         state.putBoolean(BACKUP_OPEN, backupOpen);
         if (taskForm != null && taskForm.dialog.isShowing()) {
@@ -581,11 +598,12 @@ public final class MainActivity extends Activity {
 
     private void showWeeklyEntry() {
         selectedDay = currentDay(LocalDate.now());
-        renderWeeklyEntry(TodoStore.startOfWeek(selectedDay));
+        renderWeeklyEntry(TodoStore.startOfWeek(selectedDay), selectedDay);
     }
 
-    private void renderWeeklyEntry(LocalDate monday) {
+    private void renderWeeklyEntry(LocalDate monday, LocalDate initialReviewDay) {
         weekStart = monday;
+        reviewDay = initialReviewDay;
         setDailyNavigation(false);
         weeklyHeaderScroll.setVisibility(View.VISIBLE);
         weeklyHeaderScroll.scrollTo(0, 0);
@@ -611,44 +629,69 @@ public final class MainActivity extends Activity {
             }
         });
         addSpaced(weeklyHeader, entry, 6);
+        addWeekDates();
         showWeekReview();
         scroll.scrollTo(0, 0);
     }
 
-    private void showWeekReview() {
-        page.removeAllViews();
+    private void addWeekDates() {
+        weekStrip.setVisibility(View.VISIBLE);
+        Locale locale = getResources().getConfiguration().getLocales().get(0);
+        int[][] states = {{android.R.attr.state_selected}, {}};
+        ColorStateList fills = new ColorStateList(states,
+                new int[]{getColor(R.color.accent), getColor(R.color.card)});
+        ColorStateList text = new ColorStateList(states,
+                new int[]{getColor(R.color.card), getColor(R.color.ink)});
+        ColorStateList ripple = ColorStateList.valueOf(
+                (getColor(R.color.ink) & 0x00FFFFFF) | 0x33000000);
         for (int offset = 0; offset < 7; offset++) {
             LocalDate day = weekStart.plusDays(offset);
-            LinearLayout details = new LinearLayout(this);
-            details.setOrientation(LinearLayout.VERTICAL);
-            Button toggle = button(R.string.show_review_day, null);
-            toggle.setOnClickListener(view -> {
-                if (!expandedDays.remove(day)) {
-                    expandedDays.add(day);
+            Button date = new Button(this, null, android.R.attr.borderlessButtonStyle);
+            date.setText(String.format(locale, "%s\n%d",
+                    day.getDayOfWeek().getDisplayName(TextStyle.SHORT, locale), day.getDayOfMonth()));
+            date.setContentDescription(format(day, FormatStyle.FULL));
+            date.setAllCaps(false);
+            date.setTextSize(12);
+            date.setTextColor(text);
+            GradientDrawable background = new GradientDrawable();
+            background.setCornerRadius(dp(8));
+            background.setColor(fills);
+            date.setBackground(new RippleDrawable(ripple, background, null));
+            date.setMinHeight(dp(48));
+            date.setPadding(0, dp(4), 0, dp(4));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.MATCH_PARENT, 1);
+            params.setMargins(dp(2), 0, dp(2), 0);
+            weekStrip.addView(date, params);
+            if (day.equals(reviewDay)) {
+                selectedReviewDate = date;
+                date.setSelected(true);
+            }
+            date.setOnClickListener(view -> {
+                if (day.equals(reviewDay)) {
+                    return;
                 }
-                renderReviewDay(day, toggle, details);
+                selectedReviewDate.setSelected(false);
+                selectedReviewDate = date;
+                date.setSelected(true);
+                reviewDay = day;
+                showWeekReview();
+                scroll.scrollTo(0, 0);
             });
-            renderReviewDay(day, toggle, details);
-            addSpaced(page, toggle, 6);
-            page.addView(details);
         }
     }
 
-    private void renderReviewDay(LocalDate day, Button toggle, LinearLayout details) {
-        boolean expanded = expandedDays.contains(day);
-        toggle.setText(getString(expanded ? R.string.hide_review_day : R.string.show_review_day,
-                format(day, FormatStyle.FULL)));
-        details.removeAllViews();
-        details.setVisibility(expanded ? View.VISIBLE : View.GONE);
-        if (!expanded) {
-            return;
-        }
+    private void showWeekReview() {
+        page.removeAllViews();
+        LocalDate day = reviewDay;
+        page.addView(label(format(day, FormatStyle.FULL), 18, R.color.ink, true));
+        addSpaced(page, label(getString(R.string.daily_entry), 16, R.color.ink, true), 12);
         String body = store.dailyEntry(day);
-        if (!body.isEmpty()) {
-            addSpaced(details, label(getString(R.string.daily_entry), 16, R.color.ink, true), 6);
-            addSpaced(details, label(body, 16, R.color.ink, false), 4);
-        }
-        addTasks(details, day, LocalDate.now(), task -> taskRow(task, day, null));
+        addSpaced(page, body.isEmpty()
+                ? label(getString(R.string.no_daily_entry), 16, R.color.muted, false)
+                : label(body, 16, R.color.ink, false), 4);
+        addSpaced(page, label(getString(R.string.tasks), 16, R.color.ink, true), 12);
+        addTasks(page, day, LocalDate.now(), task -> taskRow(task, day, null));
     }
 
     @Override
@@ -670,7 +713,10 @@ public final class MainActivity extends Activity {
         getSystemService(InputMethodManager.class)
                 .hideSoftInputFromWindow(weeklyHeader.getWindowToken(), 0);
         weekStart = null;
-        expandedDays.clear();
+        reviewDay = null;
+        selectedReviewDate = null;
+        weekStrip.removeAllViews();
+        weekStrip.setVisibility(View.GONE);
         weeklyHeader.removeAllViews();
         weeklyHeaderScroll.setVisibility(View.GONE);
         returnToDay();

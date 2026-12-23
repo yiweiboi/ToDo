@@ -5,13 +5,18 @@ import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.action.ViewActions.closeSoftKeyboard;
 import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.action.ViewActions.scrollTo;
+import static androidx.test.espresso.assertion.PositionAssertions.isLeftOf;
 import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
-import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
-import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.hasDescendant;
+import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
+import static androidx.test.espresso.matcher.ViewMatchers.isClickable;
+import static androidx.test.espresso.matcher.ViewMatchers.isCompletelyDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
+import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.isSelected;
+import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.CalendarActions.chooseDate;
@@ -24,13 +29,17 @@ import static com.yiweiboi.todo.TaskFormActions.openTaskEditor;
 import static com.yiweiboi.todo.TaskFormActions.saveTaskEdit;
 import static com.yiweiboi.todo.TaskFormActions.startTaskDraft;
 import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.not;
 
+import android.view.View;
+import android.widget.CheckBox;
 import android.widget.EditText;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.espresso.ViewInteraction;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 
+import org.hamcrest.Matcher;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -53,7 +62,21 @@ public class WeeklyEntryWorkflowTest {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             chooseDate(LocalDate.now(), sunday);
             openWeek();
+            for (LocalDate day = sunday.minusDays(6); day.isBefore(sunday); day = day.plusDays(1)) {
+                reviewDate(day).check(matches(isCompletelyDisplayed()))
+                        .check(isLeftOf(reviewDateLabel(day.plusDays(1))));
+            }
+            reviewDate(sunday).check(matches(allOf(isCompletelyDisplayed(), isSelected())));
+            reviewDate(sunday.minusDays(7)).check(doesNotExist());
+            reviewDate(sunday.plusDays(1)).check(doesNotExist());
+            onView(withText("No Daily Entry for this day.")).perform(scrollTo())
+                    .check(matches(isDisplayed()));
+            onView(withText("No tasks for this day.")).perform(scrollTo()).check(matches(isDisplayed()));
             onView(isAssignableFrom(EditText.class)).perform(replaceText(reflection), closeSoftKeyboard());
+            selectReviewDate(sunday.minusDays(6));
+            reviewDate(sunday).check(matches(not(isSelected())));
+            onView(isAssignableFrom(EditText.class))
+                    .check(matches(allOf(isDisplayed(), withText(reflection))));
 
             tap("Back");
             chooseDate(sunday, sunday.minusDays(6));
@@ -63,6 +86,8 @@ public class WeeklyEntryWorkflowTest {
             tap("Back");
             chooseDate(sunday.minusDays(6), sunday.plusDays(1));
             openWeek();
+            reviewDate(sunday.plusDays(1)).check(matches(isSelected()));
+            reviewDate(sunday).check(doesNotExist());
             onView(withText(reflection)).check(doesNotExist());
             onView(isAssignableFrom(EditText.class)).perform(replaceText(nextReflection));
         }
@@ -109,31 +134,29 @@ public class WeeklyEntryWorkflowTest {
             onView(withText("Done")).inRoot(isDialog()).perform(click());
             onView(withText(dailyEntry)).perform(scrollTo()).check(matches(isDisplayed()));
             openWeek();
+            reviewDate(wednesday).check(matches(isSelected()));
             onView(isAssignableFrom(EditText.class)).perform(replaceText(reflection), closeSoftKeyboard());
-            onView(withText(dailyEntry)).check(doesNotExist());
 
-            toggleDay("Show", wednesday);
-            onView(withText(dailyEntry)).perform(scrollTo()).check(matches(isDisplayed()));
+            onView(withText(dailyEntry)).perform(scrollTo())
+                    .check(matches(allOf(isDisplayed(), not(isClickable()))));
             assertTask(task, "Incomplete", startDate);
+            onView(withContentDescription("Task options")).check(doesNotExist());
+            onView(isAssignableFrom(CheckBox.class)).check(doesNotExist());
             taskText(task, "Due today").check(doesNotExist());
-            toggleDay("Hide", wednesday);
-            onView(withText(dailyEntry)).check(doesNotExist());
 
-            toggleDay("Show", thursday);
+            selectReviewDate(thursday);
+            onView(withText(dailyEntry)).check(doesNotExist());
             assertTask(task, "Incomplete", dueDate);
             taskText(task, "Due today").perform(scrollTo()).check(matches(isDisplayed()));
-            toggleDay("Hide", thursday);
 
-            toggleDay("Show", friday);
+            selectReviewDate(friday);
             assertTask(task, "Overdue", dueDate);
             taskText(task, completionDate).check(doesNotExist());
-            toggleDay("Hide", friday);
 
-            toggleDay("Show", saturday);
+            selectReviewDate(saturday);
             assertTask(task, "Completed Late", completionDate);
             onView(isAssignableFrom(EditText.class)).check(matches(allOf(isDisplayed(), withText(reflection))));
-            toggleDay("Hide", saturday);
-            toggleDay("Show", sunday);
+            selectReviewDate(sunday);
             onView(withText(task)).check(doesNotExist());
 
             tap("Back");
@@ -143,18 +166,18 @@ public class WeeklyEntryWorkflowTest {
             saveTaskEdit();
 
             openWeek();
-            toggleDay("Show", friday);
+            reviewDate(saturday).check(matches(isSelected()));
+            selectReviewDate(friday);
             assertTask(task, "Incomplete", "Due Date: " + sunday.format(dates));
-            toggleDay("Hide", friday);
-            toggleDay("Show", sunday);
+            selectReviewDate(sunday);
             assertTask(task, "Completed", completionDate);
             taskText(task, "Due Date: " + sunday.format(dates)).perform(scrollTo())
                     .check(matches(isDisplayed()));
         }
     }
 
-    private void toggleDay(String action, LocalDate day) {
-        tap(action + " " + day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)));
+    private void selectReviewDate(LocalDate day) {
+        reviewDate(day).perform(click()).check(matches(isSelected()));
     }
 
     private void assertTask(String title, String status, String dateMarker) {
@@ -169,6 +192,14 @@ public class WeeklyEntryWorkflowTest {
 
     private void openWeek() {
         openDestination("Weekly Entry");
+    }
+
+    private ViewInteraction reviewDate(LocalDate day) {
+        return onView(reviewDateLabel(day));
+    }
+
+    private Matcher<View> reviewDateLabel(LocalDate day) {
+        return withContentDescription(day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)));
     }
 
     private void tap(String text) {

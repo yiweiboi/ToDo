@@ -13,6 +13,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.hasDescendant;
 import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
 import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.CalendarActions.chooseDate;
@@ -132,7 +133,7 @@ public class BackupWorkflowTest {
                 assertTaskText(task, "Overdue");
                 openDestination("Weekly Entry");
                 onView(isAssignableFrom(EditText.class)).check(matches(withText(weekly)));
-                tap("Show " + format(completion, FormatStyle.FULL));
+                onView(withContentDescription(format(completion, FormatStyle.FULL))).perform(click());
                 assertTaskText(task, "Completed Late");
                 assertTaskText(unfinished, "Incomplete");
                 onView(withText(daily)).perform(scrollTo()).check(matches(isDisplayed()));

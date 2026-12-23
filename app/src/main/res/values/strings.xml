@@ -32,8 +32,6 @@
     <string name="weekly_entry_hint">Write about this week</string>
     <string name="week_range">%1$s – %2$s</string>
     <string name="back">Back</string>
-    <string name="show_review_day">Show %1$s</string>
-    <string name="hide_review_day">Hide %1$s</string>
     <string name="done">Done</string>
     <string name="tasks">Tasks</string>
     <string name="add_task">Add task</string>

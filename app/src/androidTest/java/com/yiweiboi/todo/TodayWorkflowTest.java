@@ -571,7 +571,7 @@ public class TodayWorkflowTest {
     private void openWeeklyReviewFor(LocalDate day) {
         openDestination("Weekly Entry");
         String date = day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL));
-        onView(withText("Show " + date)).perform(scrollTo(), click());
+        onView(withContentDescription(date)).perform(click());
     }
 
     private void assertTaskText(String title, String status, String taskDate) {
