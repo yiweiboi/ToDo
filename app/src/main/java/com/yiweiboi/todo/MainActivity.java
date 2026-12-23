@@ -68,6 +68,7 @@ public final class MainActivity extends Activity {
     private LocalDate weekStart;
     private boolean backupOpen;
     private final Set<LocalDate> expandedDays = new HashSet<>();
+    private MonthCalendar dateCalendar;
     private AlertDialog dailyEntryEditor;
     private AlertDialog backupProgress;
     private BackupJob backupJob;
@@ -163,7 +164,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        if (selectedDay != null) {
+        if (selectedDay != null && (dateCalendar == null || !selectedDay.equals(LocalDate.now()))) {
             state.putString(SELECTED_DAY, selectedDay.toString());
         }
         if (weekStart != null) {
@@ -189,6 +190,9 @@ public final class MainActivity extends Activity {
             dailyEntryEditor.setOnDismissListener(null);
             dailyEntryEditor.dismiss();
         }
+        if (dateCalendar != null) {
+            dateCalendar.dismiss();
+        }
         store.close();
         super.onDestroy();
     }
@@ -198,6 +202,9 @@ public final class MainActivity extends Activity {
             return;
         }
         if (weekStart == null) {
+            if (dateCalendar != null) {
+                dateCalendar.updateToday(LocalDate.now());
+            }
             showDay();
         } else {
             showWeekReview();
@@ -680,7 +687,17 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseDate() {
-        new MonthCalendar(this, currentDay(LocalDate.now())).show(R.string.choose_date, this::selectDay);
+        LocalDate today = LocalDate.now();
+        LocalDate source = currentDay(today);
+        // Keep the source day pinned while the calendar is open across a date change.
+        selectedDay = source;
+        dateCalendar = new MonthCalendar(this, source, today);
+        dateCalendar.show(R.string.choose_date, this::selectDay, () -> {
+            dateCalendar = null;
+            if (source.equals(selectedDay) && source.equals(LocalDate.now())) {
+                selectedDay = null;
+            }
+        });
     }
 
     private void pickDate(LocalDate initial, Consumer<LocalDate> onPicked) {

@@ -12,14 +12,18 @@ import static androidx.test.espresso.matcher.ViewMatchers.isSelected;
 import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static com.yiweiboi.todo.CalendarActions.calendarLocale;
+import static com.yiweiboi.todo.CalendarActions.dateCell;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
 import static org.hamcrest.Matchers.allOf;
 
 import android.graphics.Insets;
 import android.os.Build;
+import android.text.format.DateFormat;
 import android.view.View;
 import android.view.WindowInsets;
 
+import androidx.lifecycle.Lifecycle;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.espresso.action.GeneralSwipeAction;
 import androidx.test.espresso.action.Press;
@@ -29,11 +33,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.Year;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.time.format.TextStyle;
 import java.time.temporal.ChronoUnit;
+import java.util.Locale;
 import java.util.TimeZone;
 
 @RunWith(AndroidJUnit4.class)
@@ -46,35 +53,38 @@ public class NavigationWorkflowTest {
             leapYear++;
         }
         LocalDate leapDay = LocalDate.of(leapYear, 2, 29);
+        LocalDate december = LocalDate.of(leapYear - 1, 12, 1);
+        Locale locale = calendarLocale();
+        String pattern = DateFormat.getBestDateTimePattern(locale, "yMMMM");
+        DateTimeFormatter months = DateTimeFormatter.ofPattern(pattern, locale);
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             openDestination("Choose Date");
-            onView(withContentDescription(formatFull(today) + ", Today")).inRoot(isDialog())
-                    .perform(scrollTo())
+            dateCell(today).perform(scrollTo())
                     .check(matches(allOf(isDisplayed(), isSelected())));
-            CalendarActions.browseMonths(today, LocalDate.of(leapYear - 1, 12, 1));
-            onView(withText("December " + (leapYear - 1))).inRoot(isDialog())
+            CalendarActions.browseMonths(today, december);
+            onView(withText(months.format(december))).inRoot(isDialog())
                     .check(matches(isDisplayed()));
-            CalendarActions.browseMonths(LocalDate.of(leapYear - 1, 12, 1), leapDay);
-            onView(withText("February " + leapYear)).inRoot(isDialog()).check(matches(isDisplayed()));
-            onView(withText("Mon")).inRoot(isDialog()).check(matches(isDisplayed()));
-            onView(withText("Sun")).inRoot(isDialog()).check(matches(isDisplayed()));
+            CalendarActions.browseMonths(december, leapDay);
+            onView(withText(months.format(leapDay))).inRoot(isDialog()).check(matches(isDisplayed()));
+            for (DayOfWeek weekday : DayOfWeek.values()) {
+                onView(withText(weekday.getDisplayName(TextStyle.SHORT, locale))).inRoot(isDialog())
+                        .check(matches(isDisplayed()));
+            }
             CalendarActions.tapDate(leapDay);
-            onView(withContentDescription(formatFull(leapDay))).inRoot(isDialog())
-                    .check(matches(isSelected()));
+            dateCell(leapDay).check(matches(isSelected()));
             onView(withText("Confirm")).inRoot(isDialog()).perform(click());
             String title = ChronoUnit.DAYS.between(today, leapDay) == 1 ? "Tomorrow"
                     : ChronoUnit.DAYS.between(today, leapDay) + " days from today";
             assertDay(title, leapDay);
 
             openDestination("Choose Date");
-            onView(withText("February " + leapYear)).inRoot(isDialog()).check(matches(isDisplayed()));
-            onView(withContentDescription(formatFull(leapDay))).inRoot(isDialog())
-                    .perform(scrollTo())
+            onView(withText(months.format(leapDay))).inRoot(isDialog()).check(matches(isDisplayed()));
+            dateCell(leapDay).perform(scrollTo())
                     .check(matches(allOf(isDisplayed(), isSelected())));
             CalendarActions.browseMonths(leapDay, leapDay.plusMonths(1));
             CalendarActions.tapDate(leapDay.plusDays(1));
-            onView(withText("Cancel")).inRoot(isDialog()).perform(click());
+            onView(withId(android.R.id.button2)).inRoot(isDialog()).perform(click());
             assertDay(title, leapDay);
 
             openDestination("Choose Date");
@@ -82,6 +92,29 @@ public class NavigationWorkflowTest {
             CalendarActions.tapDate(leapDay.minusMonths(1));
             pressBack();
             assertDay(title, leapDay);
+        }
+    }
+
+    @Test
+    public void cancelKeepsTheSourceDateWhenTodayChangesInTheCalendar() {
+        TimeZone originalZone = TimeZone.getDefault();
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            TimeZone.setDefault(TimeZone.getTimeZone("GMT-12:00"));
+            LocalDate source = LocalDate.now();
+            openDestination("Today");
+            openDestination("Choose Date");
+            app.moveToState(Lifecycle.State.STARTED);
+
+            TimeZone.setDefault(TimeZone.getTimeZone("GMT+12:00"));
+            app.moveToState(Lifecycle.State.RESUMED);
+            dateCell(source).perform(scrollTo()).check(matches(isSelected()));
+            LocalDate newToday = source.plusDays(1);
+            CalendarActions.browseMonths(source, newToday);
+            dateCell(newToday).perform(scrollTo()).check(matches(isDisplayed()));
+            onView(withId(android.R.id.button2)).inRoot(isDialog()).perform(click());
+            assertDay("Yesterday", source);
+        } finally {
+            TimeZone.setDefault(originalZone);
         }
     }
 
@@ -184,9 +217,5 @@ public class NavigationWorkflowTest {
 
     private String format(LocalDate date) {
         return date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM));
-    }
-
-    private String formatFull(LocalDate date) {
-        return date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL));
     }
 }

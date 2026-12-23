@@ -33,10 +33,10 @@ final class MonthCalendar {
     private static final YearMonth LAST_MONTH = YearMonth.of(9999, 12);
 
     private final Context context;
-    private final LocalDate today = LocalDate.now();
     private final DateTimeFormatter monthFormat;
     private final DateTimeFormatter dateFormat;
     private final Locale locale;
+    private LocalDate today;
     private LocalDate selection;
     private YearMonth month;
     private AlertDialog dialog;
@@ -47,8 +47,9 @@ final class MonthCalendar {
     private ScrollView dayScroll;
     private Button selectedButton;
 
-    MonthCalendar(Context context, LocalDate initial) {
+    MonthCalendar(Context context, LocalDate initial, LocalDate today) {
         this.context = context;
+        this.today = today;
         selection = initial;
         month = YearMonth.from(initial);
         locale = context.getResources().getConfiguration().getLocales().get(0);
@@ -56,7 +57,7 @@ final class MonthCalendar {
         dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale);
     }
 
-    void show(int title, Consumer<LocalDate> onConfirmed) {
+    void show(int title, Consumer<LocalDate> onConfirmed, Runnable onDismissed) {
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
         int inset = dp(12);
@@ -97,7 +98,24 @@ final class MonthCalendar {
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.confirm_date, (ignored, which) -> onConfirmed.accept(selection))
                 .show();
+        dialog.setOnDismissListener(ignored -> onDismissed.run());
         showMonth();
+    }
+
+    void dismiss() {
+        dialog.setOnDismissListener(null);
+        dialog.dismiss();
+    }
+
+    void updateToday(LocalDate newToday) {
+        if (today.equals(newToday)) {
+            return;
+        }
+        Button oldMarker = days.findViewWithTag(today);
+        setDateLabel(oldMarker, today, false);
+        today = newToday;
+        Button newMarker = days.findViewWithTag(today);
+        setDateLabel(newMarker, today, true);
     }
 
     private Button monthButton(String label, int description, int increment) {
@@ -148,12 +166,8 @@ final class MonthCalendar {
         Button button = new Button(context, null, android.R.attr.borderlessButtonStyle);
         button.setText(String.format(locale, "%d", date.getDayOfMonth()));
         button.setPadding(0, 0, 0, 0);
-        String description = dateFormat.format(date);
-        if (date.equals(today)) {
-            description = context.getString(R.string.calendar_today, description);
-            button.setPaintFlags(button.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
-        }
-        button.setContentDescription(description);
+        button.setTag(date);
+        setDateLabel(button, date, date.equals(today));
         boolean isSelected = date.equals(selection);
         styleDate(button, isSelected);
         if (isSelected) {
@@ -169,6 +183,18 @@ final class MonthCalendar {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
         });
         return button;
+    }
+
+    private void setDateLabel(Button button, LocalDate date, boolean isToday) {
+        if (button == null) {
+            return;
+        }
+        String description = dateFormat.format(date);
+        int paintFlags = button.getPaintFlags();
+        button.setContentDescription(isToday ? context.getString(R.string.calendar_today, description)
+                : description);
+        button.setPaintFlags(isToday ? paintFlags | Paint.UNDERLINE_TEXT_FLAG
+                : paintFlags & ~Paint.UNDERLINE_TEXT_FLAG);
     }
 
     private void styleDate(Button button, boolean selected) {
