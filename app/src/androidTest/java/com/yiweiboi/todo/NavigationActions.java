@@ -19,8 +19,12 @@ import java.time.format.FormatStyle;
 final class NavigationActions {
     private NavigationActions() {}
 
-    static void openDestination(String label) {
+    static void openDrawer() {
         onView(withContentDescription("Open navigation menu")).perform(click());
+    }
+
+    static void openDestination(String label) {
+        openDrawer();
         onView(allOf(withText(label), isClickable(), isDisplayed())).perform(click());
     }
 

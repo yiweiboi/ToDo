@@ -43,6 +43,7 @@ import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
+import androidx.core.view.OneShotPreDrawListener;
 import androidx.drawerlayout.widget.DrawerLayout;
 
 import java.io.IOException;
@@ -73,6 +74,7 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
     private LinearLayout page;
     private DrawerLayout drawer;
+    private Runnable collapseAppearance;
     private LinearLayout dailyHeader;
     private TextView dayTitle;
     private TextView dayDate;
@@ -83,7 +85,8 @@ public final class MainActivity extends Activity {
     private LocalDate selectedDay;
     private LocalDate weekStart;
     private LocalDate reviewDay;
-    private Palette palette = Palette.BLUE;
+    private Palette palette;
+    private DailyViewState dailyViewBeforePaletteChange;
     private boolean backupOpen;
     private TaskSelection taskSelection;
     private MonthCalendar dateCalendar;
@@ -102,11 +105,10 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle state) {
-        if (state != null) {
-            palette = Palette.values()[state.getInt(APPEARANCE_PALETTE)];
-        }
-        setTheme(palette.theme);
+        palette = Palette.fromSavedName(state == null ? null : state.getString(APPEARANCE_PALETTE));
+        setTheme(palette.themeResId);
         super.onCreate(state);
+        Object retained = getLastNonConfigurationInstance();
         store = new TodoStore(this);
         if (state != null && state.getString(SELECTED_DAY) != null) {
             selectedDay = LocalDate.parse(state.getString(SELECTED_DAY));
@@ -154,6 +156,10 @@ public final class MainActivity extends Activity {
         applyWindowInsets(getWindow(), root);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         setContentView(root);
+        if (retained instanceof DailyViewState dailyView) {
+            taskSelection = dailyView.taskSelection();
+            OneShotPreDrawListener.add(scroll, () -> scroll.scrollTo(0, dailyView.scrollY()));
+        }
         if (state != null && state.getString(WEEK_START) != null) {
             LocalDate monday = LocalDate.parse(state.getString(WEEK_START));
             String savedReviewDay = state.getString(REVIEW_DAY);
@@ -162,7 +168,7 @@ public final class MainActivity extends Activity {
         } else if (state != null && state.getBoolean(BACKUP_OPEN)) {
             showBackup();
         }
-        if (getLastNonConfigurationInstance() instanceof BackupJob job) {
+        if (retained instanceof BackupJob job) {
             watchBackup(job);
         }
         if (state != null && state.getBundle(TASK_DRAFT) != null) {
@@ -192,7 +198,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        state.putInt(APPEARANCE_PALETTE, palette.ordinal());
+        state.putString(APPEARANCE_PALETTE, palette.name());
         if (selectedDay != null && (dateCalendar == null || !selectedDay.equals(LocalDate.now()))) {
             state.putString(SELECTED_DAY, selectedDay.toString());
         }
@@ -398,7 +404,7 @@ public final class MainActivity extends Activity {
         addDestination(destinations, R.string.today, () -> selectDay(null));
         addDestination(destinations, R.string.choose_date, this::chooseDate);
         addDestination(destinations, R.string.weekly_entry, this::showWeeklyEntry);
-        Runnable collapseAppearance = addAppearance(destinations);
+        collapseAppearance = addAppearance(destinations);
         addDestination(destinations, R.string.backup, this::showBackup);
 
         ScrollView panel = new ScrollView(this);
@@ -429,13 +435,14 @@ public final class MainActivity extends Activity {
         options.setPaddingRelative(dp(12), 0, 0, 0);
         Button appearance = button(R.string.appearance, view ->
                 setAppearanceExpanded((Button) view, options, options.getVisibility() != View.VISIBLE));
-        appearance.setContentDescription(getString(R.string.appearance_palette, getString(palette.name)));
+        appearance.setContentDescription(getString(R.string.appearance_palette,
+                getString(palette.labelResId)));
         addSpaced(destinations, appearance, 4);
         destinations.addView(options);
 
         for (Palette choice : Palette.values()) {
             RadioButton option = new RadioButton(this);
-            option.setText(choice.name);
+            option.setText(choice.labelResId);
             option.setMinHeight(dp(48));
             option.setOnClickListener(view -> selectPalette(choice));
             options.addView(option, LinearLayout.LayoutParams.MATCH_PARENT,
@@ -460,6 +467,7 @@ public final class MainActivity extends Activity {
         drawer.closeDrawer(Gravity.LEFT, false);
         if (palette != choice) {
             palette = choice;
+            dailyViewBeforePaletteChange = new DailyViewState(scroll.getScrollY(), taskSelection);
             recreate();
         }
     }
@@ -541,7 +549,7 @@ public final class MainActivity extends Activity {
 
     @Override
     public Object onRetainNonConfigurationInstance() {
-        return backupJob;
+        return dailyViewBeforePaletteChange != null ? dailyViewBeforePaletteChange : backupJob;
     }
 
     private void watchBackup(BackupJob job) {
@@ -750,7 +758,8 @@ public final class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (drawer.isDrawerVisible(Gravity.LEFT)) {
-            drawer.closeDrawer(Gravity.LEFT, false);
+            collapseAppearance.run();
+            drawer.closeDrawer(Gravity.LEFT);
         } else if (weekStart != null) {
             closeWeeklyEntry();
         } else if (backupOpen) {
@@ -906,6 +915,8 @@ public final class MainActivity extends Activity {
 
     private record TaskSelection(LocalDate day, Set<Long> ids) {}
 
+    private record DailyViewState(int scrollY, TaskSelection taskSelection) {}
+
     private void exitTaskSelection() {
         taskSelection = null;
         showDay();
@@ -1023,7 +1034,7 @@ public final class MainActivity extends Activity {
 
         private void show(String initialTitle, Bundle draft) {
             boolean editing = taskId != null;
-            dialog = new Dialog(MainActivity.this, palette.theme);
+            dialog = new Dialog(MainActivity.this, palette.themeResId);
             dialog.setTitle(editing ? R.string.edit_task : R.string.add_task);
             dialog.setCanceledOnTouchOutside(false);
             taskForm = this;

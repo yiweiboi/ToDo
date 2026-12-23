@@ -8,12 +8,21 @@ enum Palette {
     PINE(R.string.palette_pine, R.style.PineTheme),
     INK(R.string.palette_ink, R.style.InkTheme);
 
-    final int name;
-    final int theme;
+    final int labelResId;
+    final int themeResId;
 
-    Palette(int name, int theme) {
-        this.name = name;
-        this.theme = theme;
+    Palette(int labelResId, int themeResId) {
+        this.labelResId = labelResId;
+        this.themeResId = themeResId;
+    }
+
+    static Palette fromSavedName(String name) {
+        for (Palette palette : values()) {
+            if (palette.name().equals(name)) {
+                return palette;
+            }
+        }
+        return BLUE;
     }
 
     static int color(Context context, int attribute) {

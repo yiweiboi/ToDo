@@ -3,6 +3,8 @@ package com.yiweiboi.todo;
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.Espresso.pressBack;
 import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.action.ViewActions.longClick;
+import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.ViewMatchers.isChecked;
@@ -10,6 +12,9 @@ import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
+import static com.yiweiboi.todo.NavigationActions.openDrawer;
+import static com.yiweiboi.todo.TaskFormActions.addTask;
+import static com.yiweiboi.todo.TaskFormActions.startTaskDraft;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.not;
 
@@ -23,6 +28,7 @@ import org.junit.runner.RunWith;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.util.UUID;
 
 @RunWith(AndroidJUnit4.class)
 public class AppearanceWorkflowTest {
@@ -69,18 +75,38 @@ public class AppearanceWorkflowTest {
         }
     }
 
+    @Test
+    public void switchingPaletteKeepsTheTaskSelectionAndScrollPosition() {
+        String suffix = UUID.randomUUID().toString();
+        String task = "Selected task " + suffix;
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            for (int index = 1; index <= 4; index++) {
+                startTaskDraft("Task " + index + " " + suffix);
+                addTask();
+            }
+            startTaskDraft(task);
+            addTask();
+            onView(withText(task)).perform(scrollTo(), longClick());
+            onView(withText("1 selected")).perform(scrollTo()).check(matches(isDisplayed()));
+            onView(withText("Daily Entry")).perform(scrollTo()).check(matches(isDisplayed()));
+
+            openDrawer();
+            appearance(BLUE).perform(click());
+            onView(withText(PINE)).perform(click());
+
+            onView(withText("Daily Entry")).check(matches(isDisplayed()));
+            onView(withText("1 selected")).perform(scrollTo()).check(matches(isDisplayed()));
+        }
+    }
+
     private void changePalette(String current, String next, String date) {
         openDrawer();
         assertCollapsed(current);
         appearance(current).perform(click());
         onView(withText(current)).check(matches(isChecked()));
         onView(withText(next)).check(matches(not(isChecked()))).perform(click());
-        onView(allOf(withContentDescription("Appearance · " + next), isDisplayed())).check(doesNotExist());
+        onView(allOf(withText("Choose Date"), isDisplayed())).check(doesNotExist());
         onView(withText(date)).check(matches(isDisplayed()));
-    }
-
-    private void openDrawer() {
-        onView(withContentDescription("Open navigation menu")).perform(click());
     }
 
     private void assertCollapsed(String palette) {
