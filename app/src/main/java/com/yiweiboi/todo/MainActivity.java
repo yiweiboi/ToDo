@@ -132,7 +132,7 @@ public final class MainActivity extends Activity {
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         setContentView(root);
         if (state != null && state.getString(WEEK_START) != null) {
-            showWeeklyEntry(LocalDate.parse(state.getString(WEEK_START)));
+            renderWeeklyEntry(LocalDate.parse(state.getString(WEEK_START)));
         } else if (state != null && state.getBoolean(BACKUP_OPEN)) {
             showBackup();
         }
@@ -206,7 +206,7 @@ public final class MainActivity extends Activity {
 
     private void showDay() {
         LocalDate today = LocalDate.now();
-        LocalDate day = selectedDay == null ? today : selectedDay;
+        LocalDate day = currentDay(today);
         boolean isToday = day.equals(today);
         page.removeAllViews();
 
@@ -279,9 +279,7 @@ public final class MainActivity extends Activity {
     }
 
     private void stepDay(int delta) {
-        LocalDate today = LocalDate.now();
-        LocalDate day = (selectedDay == null ? today : selectedDay).plusDays(delta);
-        selectDay(day.equals(today) ? null : day);
+        selectDay(currentDay(LocalDate.now()).plusDays(delta));
     }
 
     private void addDrawer(FrameLayout root, LinearLayout screen) {
@@ -294,8 +292,8 @@ public final class MainActivity extends Activity {
         destinations.setOrientation(LinearLayout.VERTICAL);
         destinations.setPadding(dp(16), dp(12), dp(16), dp(12));
         addDestination(destinations, R.string.today, () -> selectDay(null));
-        addDestination(destinations, R.string.choose_date, () -> chooseDate(currentDay()));
-        addDestination(destinations, R.string.weekly_entry, () -> showWeeklyEntry(currentDay()));
+        addDestination(destinations, R.string.choose_date, this::chooseDate);
+        addDestination(destinations, R.string.weekly_entry, this::showWeeklyEntry);
         addDestination(destinations, R.string.backup, this::showBackup);
 
         ScrollView panel = new ScrollView(this);
@@ -325,8 +323,8 @@ public final class MainActivity extends Activity {
         }), 4);
     }
 
-    private LocalDate currentDay() {
-        return selectedDay == null ? LocalDate.now() : selectedDay;
+    private LocalDate currentDay(LocalDate today) {
+        return selectedDay == null ? today : selectedDay;
     }
 
     private void setDailyNavigation(boolean enabled) {
@@ -343,6 +341,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showBackup() {
+        selectedDay = currentDay(LocalDate.now());
         backupOpen = true;
         setDailyNavigation(false);
         page.removeAllViews();
@@ -493,8 +492,12 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
 
-    private void showWeeklyEntry(LocalDate day) {
-        LocalDate monday = TodoStore.startOfWeek(day);
+    private void showWeeklyEntry() {
+        selectedDay = currentDay(LocalDate.now());
+        renderWeeklyEntry(TodoStore.startOfWeek(selectedDay));
+    }
+
+    private void renderWeeklyEntry(LocalDate monday) {
         weekStart = monday;
         setDailyNavigation(false);
         weeklyHeaderScroll.setVisibility(View.VISIBLE);
@@ -574,8 +577,7 @@ public final class MainActivity extends Activity {
 
     private void returnToDay() {
         setDailyNavigation(true);
-        showDay();
-        scroll.scrollTo(0, 0);
+        selectDay(selectedDay);
     }
 
     private void updateBackCallback() {
@@ -677,8 +679,8 @@ public final class MainActivity extends Activity {
         addSpaced(row, button(R.string.edit_dates, view -> new TaskEditor(task).show()), 6);
     }
 
-    private void chooseDate(LocalDate day) {
-        pickDate(day, picked -> selectDay(picked.equals(LocalDate.now()) ? null : picked));
+    private void chooseDate() {
+        pickDate(currentDay(LocalDate.now()), this::selectDay);
     }
 
     private void pickDate(LocalDate initial, Consumer<LocalDate> onPicked) {
@@ -688,7 +690,7 @@ public final class MainActivity extends Activity {
     }
 
     private void selectDay(LocalDate day) {
-        selectedDay = day;
+        selectedDay = LocalDate.now().equals(day) ? null : day;
         showDay();
         scroll.scrollTo(0, 0);
     }

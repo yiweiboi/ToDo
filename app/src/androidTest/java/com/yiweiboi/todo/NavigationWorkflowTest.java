@@ -9,13 +9,16 @@ import static androidx.test.espresso.contrib.PickerActions.setDate;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
-import static androidx.test.espresso.matcher.ViewMatchers.isRoot;
 import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
 import static org.hamcrest.Matchers.allOf;
 
+import android.graphics.Insets;
+import android.os.Build;
+import android.view.View;
+import android.view.WindowInsets;
 import android.widget.DatePicker;
 
 import androidx.test.core.app.ActivityScenario;
@@ -31,6 +34,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.time.temporal.ChronoUnit;
+import java.util.TimeZone;
 
 @RunWith(AndroidJUnit4.class)
 public class NavigationWorkflowTest {
@@ -85,14 +89,47 @@ public class NavigationWorkflowTest {
     }
 
     @Test
+    public void backReturnsToTheSourceDateWhenTheLocalDayChanges() {
+        TimeZone originalZone = TimeZone.getDefault();
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            for (String destination : new String[]{"Weekly Entry", "Backup"}) {
+                TimeZone.setDefault(TimeZone.getTimeZone("GMT-12:00"));
+                LocalDate source = LocalDate.now();
+                openDestination("Today");
+                openDestination(destination);
+
+                TimeZone.setDefault(TimeZone.getTimeZone("GMT+12:00"));
+                onView(withText("Back")).perform(click());
+                assertDay("Yesterday", source);
+            }
+        } finally {
+            TimeZone.setDefault(originalZone);
+        }
+    }
+
+    @Test
     public void rightwardSwipeFromLeftEdgeOpensDrawer() {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
-            onView(isRoot()).perform(new GeneralSwipeAction(Swipe.FAST,
-                    view -> new float[]{1, 80 * view.getResources().getDisplayMetrics().density},
-                    view -> new float[]{view.getWidth() * 0.85f,
-                            80 * view.getResources().getDisplayMetrics().density}, Press.FINGER));
+            onView(withId(android.R.id.content)).perform(new GeneralSwipeAction(Swipe.FAST,
+                    view -> edgeSwipePoint(view, 0), view -> edgeSwipePoint(view, 0.85f), Press.FINGER));
             onView(allOf(withText("Choose Date"), isDisplayed())).check(matches(isDisplayed()));
         }
+    }
+
+    private float[] edgeSwipePoint(View view, float widthFraction) {
+        int[] position = new int[2];
+        view.getLocationOnScreen(position);
+        int safeWidth = view.getWidth();
+        WindowInsets windowInsets = view.getRootWindowInsets();
+        if (Build.VERSION.SDK_INT >= 30 && windowInsets != null) {
+            Insets insets = windowInsets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            position[0] += insets.left;
+            position[1] += insets.top;
+            safeWidth -= insets.left + insets.right;
+        }
+        return new float[]{position[0] + 1 + safeWidth * widthFraction,
+                position[1] + 48 * view.getResources().getDisplayMetrics().density};
     }
 
     private void assertDay(String title, LocalDate date) {
