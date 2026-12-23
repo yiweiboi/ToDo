@@ -10,6 +10,7 @@ import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.ViewMatchers.hasDescendant;
+import static androidx.test.espresso.matcher.ViewMatchers.hasFocus;
 import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
 import static androidx.test.espresso.matcher.ViewMatchers.isClickable;
 import static androidx.test.espresso.matcher.ViewMatchers.isCompletelyDisplayed;
@@ -21,6 +22,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.CalendarActions.chooseDate;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
+import static com.yiweiboi.todo.NavigationActions.withReviewDate;
 import static com.yiweiboi.todo.TaskFormActions.addTask;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskCompletion;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskDue;
@@ -31,7 +33,6 @@ import static com.yiweiboi.todo.TaskFormActions.startTaskDraft;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.not;
 
-import android.view.View;
 import android.widget.CheckBox;
 import android.widget.EditText;
 
@@ -39,7 +40,6 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.espresso.ViewInteraction;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 
-import org.hamcrest.Matcher;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -56,7 +56,8 @@ public class WeeklyEntryWorkflowTest {
     public void pastWeekAutosavesAcrossDaysAndRelaunchButMondayStartsANewEntry() {
         LocalDate sunday = LocalDate.now().minusWeeks(5)
                 .with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
-        String reflection = "Reviewed the week.\n\nPlans: " + UUID.randomUUID();
+        String opening = "Reviewed the week.";
+        String reflection = opening + "\n\nPlans: " + UUID.randomUUID();
         String nextReflection = "Started a new week.\n\nFocus: " + UUID.randomUUID();
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
@@ -64,7 +65,7 @@ public class WeeklyEntryWorkflowTest {
             openWeek();
             for (LocalDate day = sunday.minusDays(6); day.isBefore(sunday); day = day.plusDays(1)) {
                 reviewDate(day).check(matches(isCompletelyDisplayed()))
-                        .check(isLeftOf(reviewDateLabel(day.plusDays(1))));
+                        .check(isLeftOf(withReviewDate(day.plusDays(1))));
             }
             reviewDate(sunday).check(matches(allOf(isCompletelyDisplayed(), isSelected())));
             reviewDate(sunday.minusDays(7)).check(doesNotExist());
@@ -72,11 +73,12 @@ public class WeeklyEntryWorkflowTest {
             onView(withText("No Daily Entry for this day.")).perform(scrollTo())
                     .check(matches(isDisplayed()));
             onView(withText("No tasks for this day.")).perform(scrollTo()).check(matches(isDisplayed()));
-            onView(isAssignableFrom(EditText.class)).perform(replaceText(reflection), closeSoftKeyboard());
+            onView(isAssignableFrom(EditText.class)).perform(scrollTo(), click(), replaceText(opening));
             selectReviewDate(sunday.minusDays(6));
             reviewDate(sunday).check(matches(not(isSelected())));
             onView(isAssignableFrom(EditText.class))
-                    .check(matches(allOf(isDisplayed(), withText(reflection))));
+                    .check(matches(allOf(isDisplayed(), hasFocus(), withText(opening))))
+                    .perform(replaceText(reflection), closeSoftKeyboard());
 
             tap("Back");
             chooseDate(sunday, sunday.minusDays(6));
@@ -195,11 +197,7 @@ public class WeeklyEntryWorkflowTest {
     }
 
     private ViewInteraction reviewDate(LocalDate day) {
-        return onView(reviewDateLabel(day));
-    }
-
-    private Matcher<View> reviewDateLabel(LocalDate day) {
-        return withContentDescription(day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)));
+        return onView(withReviewDate(day));
     }
 
     private void tap(String text) {

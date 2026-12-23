@@ -18,6 +18,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.CalendarActions.chooseDate;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
+import static com.yiweiboi.todo.NavigationActions.withReviewDate;
 import static com.yiweiboi.todo.TaskFormActions.addTask;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskCompletion;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskDue;
@@ -570,8 +571,7 @@ public class TodayWorkflowTest {
 
     private void openWeeklyReviewFor(LocalDate day) {
         openDestination("Weekly Entry");
-        String date = day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL));
-        onView(withContentDescription(date)).perform(click());
+        onView(withReviewDate(day)).perform(click());
     }
 
     private void assertTaskText(String title, String status, String taskDate) {
