@@ -414,7 +414,7 @@ public class TodayWorkflowTest {
     }
 
     @Test
-    public void correctedCompletionWithoutDueDateAppearsOnlyInYesterdaysReviews() {
+    public void correctedCompletionDateWithoutDueDateUpdatesDailyAndWeeklyReviews() {
         LocalDate today = LocalDate.now();
         LocalDate yesterday = today.minusDays(1);
         String date = yesterday.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM));
@@ -447,7 +447,7 @@ public class TodayWorkflowTest {
     }
 
     @Test
-    public void cancelDiscardsEditsAndDoneCanClearCompletion() {
+    public void cancelDiscardsEditsAndDoneCanClearCompletionDate() {
         LocalDate today = LocalDate.now();
         String task = "Reopen " + UUID.randomUUID();
         String completionDate = "Completion Date: " + today.format(

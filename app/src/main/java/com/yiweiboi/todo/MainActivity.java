@@ -738,6 +738,7 @@ public final class MainActivity extends Activity {
 
     private final class TaskForm {
         private Long taskId;
+        private String originalTitle;
         private LocalDate chosenStartDate;
         private LocalDate dueDate;
         private LocalDate completionDate;
@@ -751,10 +752,11 @@ public final class MainActivity extends Activity {
 
         void edit(TodoStore.Task task) {
             taskId = task.id();
+            originalTitle = task.title();
             chosenStartDate = task.startDate();
             dueDate = task.dueDate();
             completionDate = task.completionDate();
-            show(task.title(), null);
+            show(originalTitle, null);
         }
 
         void show(Bundle draft) {
@@ -764,6 +766,7 @@ public final class MainActivity extends Activity {
             }
             if (draft.containsKey("taskId")) {
                 taskId = draft.getLong("taskId");
+                originalTitle = draft.getString("originalTitle");
             }
             chosenStartDate = restoreDate(draft.getString("chosenStartDate"));
             dueDate = restoreDate(draft.getString("dueDate"));
@@ -820,13 +823,15 @@ public final class MainActivity extends Activity {
             addSpaced(input, error, 6);
 
             actions.addView(button(editing ? R.string.done : R.string.add, view -> {
-                String name = title.getText().toString().trim();
-                if (name.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c))) {
+                String enteredTitle = title.getText().toString();
+                String newTitle = enteredTitle.equals(originalTitle) ? null : enteredTitle.trim();
+                if (newTitle != null && newTitle.codePoints().allMatch(
+                        c -> Character.isWhitespace(c) || Character.isSpaceChar(c))) {
                     title.requestFocus();
                     title.setError(getString(R.string.title_required));
                     return;
                 }
-                if (save(name)) {
+                if (save(newTitle)) {
                     dialog.dismiss();
                     showDay();
                 }
@@ -861,6 +866,7 @@ public final class MainActivity extends Activity {
             draft.putString("title", title.getText().toString());
             if (taskId != null) {
                 draft.putLong("taskId", taskId);
+                draft.putString("originalTitle", originalTitle);
             }
             if (chosenStartDate != null) {
                 draft.putString("chosenStartDate", chosenStartDate.toString());
@@ -894,39 +900,37 @@ public final class MainActivity extends Activity {
             openCalendar(R.string.choose_start_date, effectiveStartDate(), picked -> {
                 chosenStartDate = picked;
                 updateStartDate();
-                error.setVisibility(View.GONE);
-            }, null, position);
+            }, false, position);
         }
 
         private void openDueCalendar(Bundle position) {
-            Consumer<LocalDate> updateDue = picked -> {
+            LocalDate initial = dueDate == null ? effectiveStartDate() : dueDate;
+            openCalendar(R.string.choose_due_date, initial, picked -> {
                 dueDate = picked;
                 due.setText(taskDate(R.string.due_date, dueDate));
-                error.setVisibility(View.GONE);
-            };
-            openCalendar(R.string.choose_due_date, dueDate == null ? effectiveStartDate() : dueDate,
-                    updateDue, dueDate == null ? null : () -> updateDue.accept(null), position);
+            }, dueDate != null, position);
         }
 
         private void openCompletionCalendar(Bundle position) {
-            Consumer<LocalDate> updateCompletion = picked -> {
+            LocalDate initial = completionDate == null ? LocalDate.now() : completionDate;
+            openCalendar(R.string.choose_completion_date, initial, picked -> {
                 completionDate = picked;
                 completion.setText(taskDate(R.string.completion_date, completionDate));
-                error.setVisibility(View.GONE);
-            };
-            openCalendar(R.string.choose_completion_date,
-                    completionDate == null ? LocalDate.now() : completionDate, updateCompletion,
-                    completionDate == null ? null : () -> updateCompletion.accept(null), position);
+            }, completionDate != null, position);
         }
 
-        private void openCalendar(int caption, LocalDate initial, Consumer<LocalDate> onPicked,
-                                  Runnable onCleared, Bundle position) {
+        private void openCalendar(int caption, LocalDate initial, Consumer<LocalDate> updateDate,
+                                  boolean canClear, Bundle position) {
+            Consumer<LocalDate> selectDate = picked -> {
+                updateDate.accept(picked);
+                error.setVisibility(View.GONE);
+            };
             activePicker = caption;
             dateCalendar = new MonthCalendar(MainActivity.this, initial, LocalDate.now(), position);
-            dateCalendar.show(caption, onPicked, () -> {
+            dateCalendar.show(caption, selectDate, () -> {
                 activePicker = 0;
                 dateCalendar = null;
-            }, onCleared);
+            }, canClear ? () -> selectDate.accept(null) : null);
         }
 
         private String taskDate(int field, LocalDate date) {
@@ -934,11 +938,11 @@ public final class MainActivity extends Activity {
                     : format(date, FormatStyle.LONG));
         }
 
-        private boolean save(String name) {
+        private boolean save(String newTitle) {
             try {
                 TodoStore.DateUpdate result = taskId == null
-                        ? store.add(name, effectiveStartDate(), dueDate)
-                        : store.editTask(taskId, name, effectiveStartDate(), dueDate,
+                        ? store.add(newTitle, effectiveStartDate(), dueDate)
+                        : store.editTask(taskId, newTitle, effectiveStartDate(), dueDate,
                                 completionDate, LocalDate.now());
                 switch (result) {
                     case SAVED -> { return true; }

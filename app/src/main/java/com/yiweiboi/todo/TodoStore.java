@@ -137,7 +137,7 @@ final class TodoStore extends SQLiteOpenHelper {
                 new String[]{Long.toString(id), today.toString()});
     }
 
-    DateUpdate editTask(long id, String title, LocalDate startDate, LocalDate dueDate,
+    DateUpdate editTask(long id, String newTitle, LocalDate startDate, LocalDate dueDate,
                         LocalDate completionDate, LocalDate today) {
         DateUpdate validation = validateDateOrder(startDate, dueDate, completionDate);
         if (validation != DateUpdate.SAVED) {
@@ -147,7 +147,9 @@ final class TodoStore extends SQLiteOpenHelper {
             return DateUpdate.COMPLETION_IN_FUTURE;
         }
         ContentValues values = taskDates(startDate, dueDate);
-        values.put("title", title);
+        if (newTitle != null) {
+            values.put("title", newTitle);
+        }
         values.put("completion_date", completionDate == null ? null : completionDate.toString());
         updateTask(id, values);
         return DateUpdate.SAVED;
