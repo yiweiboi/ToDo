@@ -1,14 +1,14 @@
 package com.yiweiboi.todo;
 
 import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.Espresso.pressBack;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.PositionAssertions.isBelow;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
-import static androidx.test.espresso.contrib.PickerActions.setDate;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
-import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.isSelected;
 import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
@@ -19,7 +19,6 @@ import android.graphics.Insets;
 import android.os.Build;
 import android.view.View;
 import android.view.WindowInsets;
-import android.widget.DatePicker;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.espresso.action.GeneralSwipeAction;
@@ -31,6 +30,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.time.LocalDate;
+import java.time.Year;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.time.temporal.ChronoUnit;
@@ -38,6 +38,53 @@ import java.util.TimeZone;
 
 @RunWith(AndroidJUnit4.class)
 public class NavigationWorkflowTest {
+    @Test
+    public void drawerCalendarConfirmsALeapDayAndDiscardsCanceledDates() {
+        LocalDate today = LocalDate.now();
+        int leapYear = today.getYear();
+        while (!Year.isLeap(leapYear) || !LocalDate.of(leapYear, 2, 29).isAfter(today)) {
+            leapYear++;
+        }
+        LocalDate leapDay = LocalDate.of(leapYear, 2, 29);
+
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            openDestination("Choose Date");
+            onView(withContentDescription(formatFull(today) + ", Today")).inRoot(isDialog())
+                    .perform(scrollTo())
+                    .check(matches(allOf(isDisplayed(), isSelected())));
+            CalendarActions.browseMonths(today, LocalDate.of(leapYear - 1, 12, 1));
+            onView(withText("December " + (leapYear - 1))).inRoot(isDialog())
+                    .check(matches(isDisplayed()));
+            CalendarActions.browseMonths(LocalDate.of(leapYear - 1, 12, 1), leapDay);
+            onView(withText("February " + leapYear)).inRoot(isDialog()).check(matches(isDisplayed()));
+            onView(withText("Mon")).inRoot(isDialog()).check(matches(isDisplayed()));
+            onView(withText("Sun")).inRoot(isDialog()).check(matches(isDisplayed()));
+            CalendarActions.tapDate(leapDay);
+            onView(withContentDescription(formatFull(leapDay))).inRoot(isDialog())
+                    .check(matches(isSelected()));
+            onView(withText("Confirm")).inRoot(isDialog()).perform(click());
+            String title = ChronoUnit.DAYS.between(today, leapDay) == 1 ? "Tomorrow"
+                    : ChronoUnit.DAYS.between(today, leapDay) + " days from today";
+            assertDay(title, leapDay);
+
+            openDestination("Choose Date");
+            onView(withText("February " + leapYear)).inRoot(isDialog()).check(matches(isDisplayed()));
+            onView(withContentDescription(formatFull(leapDay))).inRoot(isDialog())
+                    .perform(scrollTo())
+                    .check(matches(allOf(isDisplayed(), isSelected())));
+            CalendarActions.browseMonths(leapDay, leapDay.plusMonths(1));
+            CalendarActions.tapDate(leapDay.plusDays(1));
+            onView(withText("Cancel")).inRoot(isDialog()).perform(click());
+            assertDay(title, leapDay);
+
+            openDestination("Choose Date");
+            CalendarActions.browseMonths(leapDay, leapDay.minusMonths(1));
+            CalendarActions.tapDate(leapDay.minusMonths(1));
+            pressBack();
+            assertDay(title, leapDay);
+        }
+    }
+
     @Test
     public void opensOnTodayAndStepsOneDayAtATime() {
         LocalDate today = LocalDate.now();
@@ -58,9 +105,7 @@ public class NavigationWorkflowTest {
         LocalDate sunday = LocalDate.of(2023, 12, 31);
         String relativeTitle = ChronoUnit.DAYS.between(sunday, LocalDate.now()) + " days ago";
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
-            openDestination("Choose Date");
-            onView(isAssignableFrom(DatePicker.class)).inRoot(isDialog()).perform(setDate(2023, 12, 31));
-            onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click());
+            CalendarActions.chooseDate(LocalDate.now(), sunday);
             assertDay(relativeTitle, sunday);
             onView(withText("Daily Entry")).perform(scrollTo()).check(isBelow(withText("Tasks")));
 
@@ -139,5 +184,9 @@ public class NavigationWorkflowTest {
 
     private String format(LocalDate date) {
         return date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM));
+    }
+
+    private String formatFull(LocalDate date) {
+        return date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL));
     }
 }

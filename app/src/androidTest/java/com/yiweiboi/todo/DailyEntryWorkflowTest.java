@@ -6,14 +6,12 @@ import static androidx.test.espresso.action.ViewActions.closeSoftKeyboard;
 import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
-import static androidx.test.espresso.contrib.PickerActions.setDate;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
-import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static com.yiweiboi.todo.CalendarActions.chooseDate;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
 
-import android.widget.DatePicker;
 import android.widget.EditText;
 
 import androidx.test.core.app.ActivityScenario;
@@ -53,30 +51,23 @@ public class DailyEntryWorkflowTest {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             openEntry().perform(replaceText(todayEntry), closeSoftKeyboard());
             closeEntry();
-            chooseDate(yesterday);
+            chooseDate(LocalDate.now(), yesterday);
             openEntry().perform(replaceText(pastEntry), closeSoftKeyboard());
             closeEntry();
 
             openDestination("Today");
             openEntry().check(matches(withText(todayEntry)));
             closeEntry();
-            chooseDate(yesterday);
+            chooseDate(LocalDate.now(), yesterday);
             openEntry().check(matches(withText(pastEntry)));
             closeEntry();
         }
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
-            chooseDate(yesterday);
+            chooseDate(LocalDate.now(), yesterday);
             openEntry().check(matches(withText(pastEntry)));
             closeEntry();
         }
-    }
-
-    private void chooseDate(LocalDate date) {
-        openDestination("Choose Date");
-        onView(isAssignableFrom(DatePicker.class)).inRoot(isDialog())
-                .perform(setDate(date.getYear(), date.getMonthValue(), date.getDayOfMonth()));
-        onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click());
     }
 
     private void closeEntry() {

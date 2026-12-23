@@ -15,6 +15,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static com.yiweiboi.todo.CalendarActions.chooseDate;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
 import static androidx.test.platform.app.InstrumentationRegistry.getInstrumentation;
 import static org.hamcrest.Matchers.allOf;
@@ -72,7 +73,7 @@ public class BackupWorkflowTest {
                 pickTaskDate("Set Completion Date", completion);
                 onView(withText("Save")).inRoot(isDialog()).perform(click());
                 addTask(unfinished, start, null);
-                chooseDate(completion);
+                chooseDate(LocalDate.now(), completion);
                 tap("Daily Entry");
                 onView(isAssignableFrom(EditText.class)).inRoot(isDialog())
                         .perform(replaceText(daily), closeSoftKeyboard());
@@ -104,7 +105,7 @@ public class BackupWorkflowTest {
             }
 
             try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
-                chooseDate(completion);
+                chooseDate(LocalDate.now(), completion);
                 assertTaskText(task, "Completed Late");
                 assertTaskText(task, "Start Date: " + format(start, FormatStyle.MEDIUM));
                 assertTaskText(task, "Due Date: " + format(due, FormatStyle.MEDIUM));
@@ -112,7 +113,7 @@ public class BackupWorkflowTest {
                 assertTaskText(unfinished, "Incomplete");
                 taskText(unfinished, "Due Date: " + format(due, FormatStyle.MEDIUM)).check(doesNotExist());
                 onView(withText(daily)).perform(scrollTo()).check(matches(isDisplayed()));
-                chooseDate(completion.minusDays(1));
+                chooseDate(completion, completion.minusDays(1));
                 assertTaskText(task, "Overdue");
                 openDestination("Weekly Entry");
                 onView(isAssignableFrom(EditText.class)).check(matches(withText(weekly)));
@@ -158,11 +159,6 @@ public class BackupWorkflowTest {
 
     private void pickTaskDate(String control, LocalDate date) {
         onView(withText(control)).inRoot(isDialog()).perform(scrollTo(), click());
-        confirmDate(date);
-    }
-
-    private void chooseDate(LocalDate date) {
-        openDestination("Choose Date");
         confirmDate(date);
     }
 

@@ -8,6 +8,10 @@
     <string name="previous_day">Previous day</string>
     <string name="next_day">Next day</string>
     <string name="choose_date">Choose Date</string>
+    <string name="previous_month">Previous month</string>
+    <string name="next_month">Next month</string>
+    <string name="calendar_today">%1$s, Today</string>
+    <string name="confirm_date">Confirm</string>
     <string name="open_menu">Open navigation menu</string>
     <string name="navigation_menu">Navigation menu</string>
     <string name="backup">Backup</string>

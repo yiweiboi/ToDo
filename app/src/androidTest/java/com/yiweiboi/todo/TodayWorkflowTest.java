@@ -15,6 +15,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static com.yiweiboi.todo.CalendarActions.chooseDate;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
 import static org.hamcrest.Matchers.allOf;
 
@@ -67,14 +68,14 @@ public class TodayWorkflowTest {
             onView(inTask(task, "Mark complete")).perform(scrollTo(), click());
             assertTaskText(task, "Completed", "Completion Date: " + date);
 
-            chooseDate(yesterday);
+            chooseDate(today, yesterday);
             onView(withText(yesterdayDate)).check(matches(isDisplayed()));
             assertTaskText(earlierTask, "Incomplete", "Start Date: " + yesterdayDate);
             onView(inTask(earlierTask, "Mark complete")).check(doesNotExist());
             onView(withText(task)).check(doesNotExist());
             openDestination("Today");
             assertTaskText(task, "Completed", "Completion Date: " + date);
-            chooseDate(yesterday);
+            chooseDate(today, yesterday);
         }
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
@@ -144,25 +145,25 @@ public class TodayWorkflowTest {
             saveTask();
             onView(withText(task)).check(doesNotExist());
 
-            chooseDate(start.plusDays(1));
+            chooseDate(today, start.plusDays(1));
             assertTaskText(task, "Incomplete", "Start Date: " + start.format(dateFormat));
-            chooseDate(completion);
+            chooseDate(start.plusDays(1), completion);
             assertTaskText(task, "Completed", "Completion Date: " + completion.format(dateFormat));
             onView(inTask(task, "Undo completion")).perform(scrollTo(), click());
             assertTaskText(task, "Incomplete", "Start Date: " + start.format(dateFormat));
-            chooseDate(today);
+            chooseDate(completion, today);
             assertTaskText(task, "Incomplete", "Start Date: " + start.format(dateFormat));
-            chooseDate(scheduled);
+            chooseDate(today, scheduled);
             onView(withText(task)).check(doesNotExist());
 
-            chooseDate(today);
+            chooseDate(scheduled, today);
             onView(inTask(task, "Edit dates")).perform(scrollTo(), click());
             pickEditorDate("Start Date: " + start.format(dateFormat), scheduled);
             saveTask();
             onView(withText(task)).check(doesNotExist());
-            chooseDate(scheduled);
+            chooseDate(today, scheduled);
             assertTaskText(task, "Incomplete", "Start Date: " + scheduled.format(dateFormat));
-            chooseDate(scheduled.plusDays(1));
+            chooseDate(scheduled, scheduled.plusDays(1));
             onView(withText(task)).check(doesNotExist());
         }
     }
@@ -228,34 +229,34 @@ public class TodayWorkflowTest {
             pickEditorDate("Completion Date: " + LocalDate.now().format(dateFormat), saturday);
             saveTask();
 
-            chooseDate(wednesday);
+            chooseDate(LocalDate.now(), wednesday);
             assertTaskText(task, "Incomplete", startDate);
             onView(inTask(task, "Due today")).check(doesNotExist());
-            chooseDate(thursday);
+            chooseDate(wednesday, thursday);
             assertTaskText(task, "Incomplete", initialDueDate);
             onView(inTask(task, "Due today")).perform(scrollTo()).check(matches(isDisplayed()));
-            chooseDate(friday);
+            chooseDate(thursday, friday);
             assertTaskText(task, "Overdue", initialDueDate);
             onView(inTask(task, completionDate)).check(doesNotExist());
-            chooseDate(saturday);
+            chooseDate(friday, saturday);
             assertTaskText(task, "Completed Late", completionDate);
-            chooseDate(sunday);
+            chooseDate(saturday, sunday);
             onView(withText(task)).check(doesNotExist());
 
-            chooseDate(saturday);
+            chooseDate(sunday, saturday);
             onView(inTask(task, "Edit dates")).perform(scrollTo(), click());
             pickEditorDate(initialDueDate, sunday);
             saveTask();
             assertTaskText(task, "Completed", completionDate);
-            chooseDate(friday);
+            chooseDate(saturday, friday);
             assertTaskText(task, "Incomplete", correctedDueDate);
-            chooseDate(sunday);
+            chooseDate(friday, sunday);
             assertTaskText(task, "Completed", correctedDueDate);
             onView(inTask(task, completionDate)).perform(scrollTo()).check(matches(isDisplayed()));
             onView(inTask(task, "Undo completion")).perform(scrollTo(), click());
             assertTaskText(task, "Incomplete", correctedDueDate);
             onView(inTask(task, "Due today")).perform(scrollTo()).check(matches(isDisplayed()));
-            chooseDate(saturday);
+            chooseDate(sunday, saturday);
             assertTaskText(task, "Incomplete", correctedDueDate);
             onView(inTask(task, completionDate)).check(doesNotExist());
         }
@@ -274,7 +275,7 @@ public class TodayWorkflowTest {
             enterNewTaskTitle(task);
             pickEditorDate("Set Due Date", due);
             saveTask();
-            chooseDate(due);
+            chooseDate(today, due);
             assertTaskText(task, "Incomplete", dueDate);
             onView(inTask(task, "Due today")).perform(scrollTo()).check(matches(isDisplayed()));
             onView(inTask(task, "Mark complete")).check(doesNotExist());
@@ -282,9 +283,9 @@ public class TodayWorkflowTest {
             openDestination("Today");
             onView(inTask(task, "Mark complete")).perform(scrollTo(), click());
             assertTaskText(task, "Completed", completionDate);
-            chooseDate(today.plusDays(1));
+            chooseDate(today, today.plusDays(1));
             onView(withText(task)).check(doesNotExist());
-            chooseDate(due);
+            chooseDate(today.plusDays(1), due);
             assertTaskText(task, "Completed", dueDate);
             onView(inTask(task, completionDate)).perform(scrollTo()).check(matches(isDisplayed()));
             onView(inTask(task, "Due today")).check(doesNotExist());
@@ -299,11 +300,6 @@ public class TodayWorkflowTest {
         onView(withText("Add task")).perform(scrollTo(), click());
         onView(withId(R.id.task_title)).inRoot(isDialog())
                 .perform(replaceText(title), closeSoftKeyboard());
-    }
-
-    private void chooseDate(LocalDate date) {
-        openDestination("Choose Date");
-        confirmDate(date);
     }
 
     private void pickEditorDate(String button, LocalDate date) {

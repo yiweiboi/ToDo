@@ -15,6 +15,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.hasDescendant;
 import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static com.yiweiboi.todo.CalendarActions.chooseDate;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
 import static org.hamcrest.Matchers.allOf;
 
@@ -45,28 +46,28 @@ public class WeeklyEntryWorkflowTest {
         String nextReflection = "Started a new week.\n\nFocus: " + UUID.randomUUID();
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
-            chooseDate(sunday);
+            chooseDate(LocalDate.now(), sunday);
             openWeek();
             onView(isAssignableFrom(EditText.class)).perform(replaceText(reflection), closeSoftKeyboard());
 
             tap("Back");
-            chooseDate(sunday.minusDays(6));
+            chooseDate(sunday, sunday.minusDays(6));
             openWeek();
             onView(isAssignableFrom(EditText.class)).check(matches(withText(reflection)));
 
             tap("Back");
-            chooseDate(sunday.plusDays(1));
+            chooseDate(sunday.minusDays(6), sunday.plusDays(1));
             openWeek();
             onView(withText(reflection)).check(doesNotExist());
             onView(isAssignableFrom(EditText.class)).perform(replaceText(nextReflection));
         }
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
-            chooseDate(sunday.plusDays(1));
+            chooseDate(LocalDate.now(), sunday.plusDays(1));
             openWeek();
             onView(isAssignableFrom(EditText.class)).check(matches(withText(nextReflection)));
             tap("Back");
-            chooseDate(sunday);
+            chooseDate(sunday.plusDays(1), sunday);
             openWeek();
             onView(isAssignableFrom(EditText.class)).check(matches(withText(reflection)));
         }
@@ -98,7 +99,7 @@ public class WeeklyEntryWorkflowTest {
             pickTaskDate("Set Completion Date", saturday);
             onView(withText("Save")).inRoot(isDialog()).perform(click());
 
-            chooseDate(wednesday);
+            chooseDate(LocalDate.now(), wednesday);
             tap("Daily Entry");
             onView(isAssignableFrom(EditText.class)).inRoot(isDialog())
                     .perform(replaceText(dailyEntry), closeSoftKeyboard());
@@ -133,7 +134,7 @@ public class WeeklyEntryWorkflowTest {
             onView(withText(task)).check(doesNotExist());
 
             tap("Back");
-            chooseDate(saturday);
+            chooseDate(wednesday, saturday);
             taskText(task, "Edit dates").perform(scrollTo(), click());
             pickTaskDate(dueDate, sunday);
             onView(withText("Save")).inRoot(isDialog()).perform(click());
@@ -166,11 +167,6 @@ public class WeeklyEntryWorkflowTest {
     private ViewInteraction taskText(String title, String text) {
         return onView(allOf(withText(text), isDescendantOfA(allOf(withId(R.id.task_row),
                 hasDescendant(withText(title))))));
-    }
-
-    private void chooseDate(LocalDate date) {
-        openDestination("Choose Date");
-        confirmDate(date);
     }
 
     private void confirmDate(LocalDate date) {

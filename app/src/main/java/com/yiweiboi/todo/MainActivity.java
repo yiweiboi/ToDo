@@ -680,7 +680,7 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseDate() {
-        pickDate(currentDay(LocalDate.now()), this::selectDay);
+        new MonthCalendar(this, currentDay(LocalDate.now())).show(R.string.choose_date, this::selectDay);
     }
 
     private void pickDate(LocalDate initial, Consumer<LocalDate> onPicked) {
