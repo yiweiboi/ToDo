@@ -1,0 +1,28 @@
+<resources>
+    <color name="blue_screen">#121C2B</color>
+    <color name="blue_surface">#172437</color>
+    <color name="blue_ink">#EFF5FF</color>
+    <color name="blue_muted">#B0C0D8</color>
+    <color name="blue_accent">#A7C7FF</color>
+    <color name="blue_on_accent">#12284F</color>
+    <color name="blue_wash">#213655</color>
+    <color name="blue_error">#FFB7BF</color>
+
+    <color name="pine_screen">#19201C</color>
+    <color name="pine_surface">#222B25</color>
+    <color name="pine_ink">#EDF3EC</color>
+    <color name="pine_muted">#B5C3B7</color>
+    <color name="pine_accent">#A8D7B7</color>
+    <color name="pine_on_accent">#143021</color>
+    <color name="pine_wash">#2B4134</color>
+    <color name="pine_error">#FFB6AE</color>
+
+    <color name="ink_screen">#171819</color>
+    <color name="ink_surface">#222324</color>
+    <color name="ink_ink">#F2F2F3</color>
+    <color name="ink_muted">#B9BBBF</color>
+    <color name="ink_accent">#EDEDEE</color>
+    <color name="ink_on_accent">#202123</color>
+    <color name="ink_wash">#353638</color>
+    <color name="ink_error">#FFB7BF</color>
+</resources>

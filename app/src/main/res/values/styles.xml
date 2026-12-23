@@ -1,19 +1,81 @@
 <resources>
-    <style name="AppTheme" parent="AppThemeBase" />
+    <style name="AppThemePlatform" parent="android:style/Theme.Material.Light.NoActionBar" />
+    <style name="PaletteAlertPlatform" parent="android:style/Theme.Material.Light.Dialog.Alert" />
 
-    <style name="AppThemeBase" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorAccent">@color/accent</item>
-        <item name="android:windowBackground">@color/screen</item>
-        <item name="android:statusBarColor">@color/screen</item>
-        <item name="android:navigationBarColor">@color/ink</item>
-        <item name="android:windowLightStatusBar">true</item>
+    <style name="AppThemeSystemBars" parent="AppThemePlatform">
+        <item name="android:navigationBarColor">@android:color/black</item>
     </style>
 
-    <color name="screen">#F5F4EF</color>
-    <color name="card">#FFFFFF</color>
-    <color name="ink">#202C27</color>
-    <color name="muted">#52635B</color>
-    <color name="accent">#22634D</color>
+    <style name="AppThemeBase" parent="AppThemeSystemBars">
+        <item name="android:colorAccent">?attr/paletteAccent</item>
+        <item name="android:colorBackground">?attr/paletteScreen</item>
+        <item name="android:colorBackgroundFloating">?attr/paletteSurface</item>
+        <item name="android:colorForeground">?attr/paletteInk</item>
+        <item name="android:colorButtonNormal">?attr/paletteWash</item>
+        <item name="android:colorControlNormal">?attr/paletteMuted</item>
+        <item name="android:colorError">?attr/paletteError</item>
+        <item name="android:textColorPrimary">@color/palette_text_primary</item>
+        <item name="android:textColorSecondary">@color/palette_text_secondary</item>
+        <item name="android:alertDialogTheme">@style/PaletteAlertDialog</item>
+        <item name="android:windowBackground">?attr/paletteScreen</item>
+        <item name="android:statusBarColor">?attr/paletteScreen</item>
+        <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
+    </style>
+
+    <style name="PaletteAlertDialog" parent="PaletteAlertPlatform">
+        <item name="android:colorAccent">?attr/paletteAccent</item>
+        <item name="android:colorBackground">?attr/paletteSurface</item>
+        <item name="android:colorBackgroundFloating">?attr/paletteSurface</item>
+        <item name="android:colorForeground">?attr/paletteInk</item>
+        <item name="android:colorControlNormal">?attr/paletteMuted</item>
+        <item name="android:colorError">?attr/paletteError</item>
+        <item name="android:textColorPrimary">@color/palette_text_primary</item>
+        <item name="android:textColorSecondary">@color/palette_text_secondary</item>
+    </style>
+
+    <style name="AppTheme" parent="AppThemeBase">
+        <item name="paletteScreen">@color/blue_screen</item>
+        <item name="paletteSurface">@color/blue_surface</item>
+        <item name="paletteInk">@color/blue_ink</item>
+        <item name="paletteMuted">@color/blue_muted</item>
+        <item name="paletteAccent">@color/blue_accent</item>
+        <item name="paletteOnAccent">@color/blue_on_accent</item>
+        <item name="paletteWash">@color/blue_wash</item>
+        <item name="paletteError">@color/blue_error</item>
+    </style>
+
+    <style name="PineTheme" parent="AppThemeBase">
+        <item name="paletteScreen">@color/pine_screen</item>
+        <item name="paletteSurface">@color/pine_surface</item>
+        <item name="paletteInk">@color/pine_ink</item>
+        <item name="paletteMuted">@color/pine_muted</item>
+        <item name="paletteAccent">@color/pine_accent</item>
+        <item name="paletteOnAccent">@color/pine_on_accent</item>
+        <item name="paletteWash">@color/pine_wash</item>
+        <item name="paletteError">@color/pine_error</item>
+    </style>
+
+    <style name="InkTheme" parent="AppThemeBase">
+        <item name="paletteScreen">@color/ink_screen</item>
+        <item name="paletteSurface">@color/ink_surface</item>
+        <item name="paletteInk">@color/ink_ink</item>
+        <item name="paletteMuted">@color/ink_muted</item>
+        <item name="paletteAccent">@color/ink_accent</item>
+        <item name="paletteOnAccent">@color/ink_on_accent</item>
+        <item name="paletteWash">@color/ink_wash</item>
+        <item name="paletteError">@color/ink_error</item>
+    </style>
+
+    <bool name="light_system_bars">true</bool>
+
+    <attr name="paletteScreen" format="color" />
+    <attr name="paletteSurface" format="color" />
+    <attr name="paletteInk" format="color" />
+    <attr name="paletteMuted" format="color" />
+    <attr name="paletteAccent" format="color" />
+    <attr name="paletteOnAccent" format="color" />
+    <attr name="paletteWash" format="color" />
+    <attr name="paletteError" format="color" />
 
     <item name="task_title" type="id" />
     <item name="task_row" type="id" />

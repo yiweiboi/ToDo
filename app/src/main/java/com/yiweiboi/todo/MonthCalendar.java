@@ -218,14 +218,14 @@ final class MonthCalendar {
 
     private void styleDate(Button button, boolean selected) {
         button.setSelected(selected);
-        button.setTextColor(context.getColor(selected ? R.color.card : R.color.ink));
+        button.setTextColor(Palette.color(context, selected ? R.attr.paletteOnAccent : R.attr.paletteInk));
         GradientDrawable background = new GradientDrawable();
         background.setCornerRadius(dp(8));
-        background.setColor(selected ? context.getColor(R.color.accent) : Color.TRANSPARENT);
+        background.setColor(selected ? Palette.color(context, R.attr.paletteAccent) : Color.TRANSPARENT);
         GradientDrawable mask = new GradientDrawable();
         mask.setCornerRadius(dp(8));
         mask.setColor(Color.WHITE);
-        int ripple = (context.getColor(selected ? R.color.card : R.color.accent) & 0x00FFFFFF)
+        int ripple = (Palette.color(context, selected ? R.attr.paletteOnAccent : R.attr.paletteAccent) & 0x00FFFFFF)
                 | 0x33000000;
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple), background, mask));
     }

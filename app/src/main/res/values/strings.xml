@@ -15,6 +15,14 @@
     <string name="clear_date">Clear</string>
     <string name="open_menu">Open navigation menu</string>
     <string name="navigation_menu">Navigation menu</string>
+    <string name="appearance">Appearance</string>
+    <string name="appearance_palette">Appearance · %1$s</string>
+    <string name="appearance_disclosure">%1$s  %2$s</string>
+    <string name="appearance_expanded">Expanded</string>
+    <string name="appearance_collapsed">Collapsed</string>
+    <string name="palette_blue">Blue and White</string>
+    <string name="palette_pine">Paper White and Pine Green</string>
+    <string name="palette_ink">Gray and Ink Black</string>
     <string name="backup">Backup</string>
     <string name="export_backup">Export backup</string>
     <string name="restore_backup">Restore backup</string>

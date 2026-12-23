@@ -35,6 +35,8 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -63,6 +65,7 @@ public final class MainActivity extends Activity {
     private static final String REVIEW_DAY = "reviewDay";
     private static final String BACKUP_OPEN = "backupOpen";
     private static final String TASK_DRAFT = "taskDraft";
+    private static final String APPEARANCE_PALETTE = "appearancePalette";
     private static final int EXPORT_BACKUP = 1;
     private static final int RESTORE_BACKUP = 2;
 
@@ -80,6 +83,7 @@ public final class MainActivity extends Activity {
     private LocalDate selectedDay;
     private LocalDate weekStart;
     private LocalDate reviewDay;
+    private Palette palette = Palette.BLUE;
     private boolean backupOpen;
     private TaskSelection taskSelection;
     private MonthCalendar dateCalendar;
@@ -98,6 +102,10 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle state) {
+        if (state != null) {
+            palette = Palette.values()[state.getInt(APPEARANCE_PALETTE)];
+        }
+        setTheme(palette.theme);
         super.onCreate(state);
         store = new TodoStore(this);
         if (state != null && state.getString(SELECTED_DAY) != null) {
@@ -184,6 +192,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        state.putInt(APPEARANCE_PALETTE, palette.ordinal());
         if (selectedDay != null && (dateCalendar == null || !selectedDay.equals(LocalDate.now()))) {
             state.putString(SELECTED_DAY, selectedDay.toString());
         }
@@ -265,8 +274,8 @@ public final class MainActivity extends Activity {
             addSpaced(page, button(R.string.daily_entry, view -> showDailyEntry(day)), 20);
             String body = store.dailyEntry(day);
             TextView preview = body.isEmpty()
-                    ? label(getString(R.string.no_daily_entry), 16, R.color.muted, false)
-                    : label(body, 16, R.color.ink, false);
+                    ? label(getString(R.string.no_daily_entry), 16, R.attr.paletteMuted, false)
+                    : label(body, 16, R.attr.paletteInk, false);
             preview.setMaxLines(3);
             preview.setEllipsize(TextUtils.TruncateAt.END);
             addSpaced(page, preview, 6);
@@ -281,7 +290,7 @@ public final class MainActivity extends Activity {
         LinearLayout title = new LinearLayout(this);
         title.setOrientation(LinearLayout.VERTICAL);
         title.addView(tasksHeading());
-        TextView count = label("", 16, R.color.ink, false);
+        TextView count = label("", 16, R.attr.paletteInk, false);
         count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         title.addView(count);
         header.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
@@ -322,7 +331,7 @@ public final class MainActivity extends Activity {
     }
 
     private TextView tasksHeading() {
-        TextView title = label(getString(R.string.tasks), 23, R.color.ink, true);
+        TextView title = label(getString(R.string.tasks), 23, R.attr.paletteInk, true);
         if (Build.VERSION.SDK_INT >= 28) {
             title.setAccessibilityHeading(true);
         }
@@ -340,13 +349,13 @@ public final class MainActivity extends Activity {
         dailyHeader.addView(navigation);
         navigation.addView(headerButton("☰", R.string.open_menu, view -> drawer.openDrawer(Gravity.LEFT, false)));
         navigation.addView(headerButton("‹", R.string.previous_day, view -> stepDay(-1)));
-        dayDate = label("", 16, R.color.muted, false);
+        dayDate = label("", 16, R.attr.paletteMuted, false);
         dayDate.setGravity(Gravity.CENTER);
         navigation.addView(dayDate, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         navigation.addView(headerButton("›", R.string.next_day, view -> stepDay(1)));
 
-        dayTitle = label("", 34, R.color.ink, true);
+        dayTitle = label("", 34, R.attr.paletteInk, true);
         if (Build.VERSION.SDK_INT >= 28) {
             dayTitle.setAccessibilityHeading(true);
         }
@@ -389,10 +398,11 @@ public final class MainActivity extends Activity {
         addDestination(destinations, R.string.today, () -> selectDay(null));
         addDestination(destinations, R.string.choose_date, this::chooseDate);
         addDestination(destinations, R.string.weekly_entry, this::showWeeklyEntry);
+        Runnable collapseAppearance = addAppearance(destinations);
         addDestination(destinations, R.string.backup, this::showBackup);
 
         ScrollView panel = new ScrollView(this);
-        panel.setBackgroundColor(getColor(R.color.card));
+        panel.setBackgroundColor(paletteColor(R.attr.paletteSurface));
         panel.addView(destinations);
         drawer.addView(panel, new DrawerLayout.LayoutParams(
                 dp(280), DrawerLayout.LayoutParams.MATCH_PARENT, Gravity.LEFT));
@@ -400,15 +410,58 @@ public final class MainActivity extends Activity {
         drawer.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
             @Override
             public void onDrawerOpened(View drawerView) {
+                collapseAppearance.run();
                 updateBackCallback();
             }
 
             @Override
             public void onDrawerClosed(View drawerView) {
+                collapseAppearance.run();
                 updateBackCallback();
             }
         });
         setDailyNavigation(true);
+    }
+
+    private Runnable addAppearance(LinearLayout destinations) {
+        RadioGroup options = new RadioGroup(this);
+        options.setOrientation(LinearLayout.VERTICAL);
+        options.setPaddingRelative(dp(12), 0, 0, 0);
+        Button appearance = button(R.string.appearance, view ->
+                setAppearanceExpanded((Button) view, options, options.getVisibility() != View.VISIBLE));
+        appearance.setContentDescription(getString(R.string.appearance_palette, getString(palette.name)));
+        addSpaced(destinations, appearance, 4);
+        destinations.addView(options);
+
+        for (Palette choice : Palette.values()) {
+            RadioButton option = new RadioButton(this);
+            option.setText(choice.name);
+            option.setMinHeight(dp(48));
+            option.setOnClickListener(view -> selectPalette(choice));
+            options.addView(option, LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            option.setChecked(choice == palette);
+        }
+        setAppearanceExpanded(appearance, options, false);
+        return () -> setAppearanceExpanded(appearance, options, false);
+    }
+
+    private void setAppearanceExpanded(Button appearance, RadioGroup options, boolean expanded) {
+        options.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        appearance.setText(getString(R.string.appearance_disclosure, appearance.getContentDescription(),
+                expanded ? "▴" : "▾"));
+        if (Build.VERSION.SDK_INT >= 30) {
+            appearance.setStateDescription(getString(expanded ? R.string.appearance_expanded
+                    : R.string.appearance_collapsed));
+        }
+    }
+
+    private void selectPalette(Palette choice) {
+        drawer.closeDrawer(Gravity.LEFT, false);
+        if (palette != choice) {
+            palette = choice;
+            recreate();
+        }
     }
 
     private void addDestination(LinearLayout panel, int title, Runnable action) {
@@ -444,7 +497,7 @@ public final class MainActivity extends Activity {
         setDailyNavigation(false);
         page.removeAllViews();
         addSpaced(page, button(R.string.back, view -> closeBackup()), 0);
-        TextView heading = label(getString(R.string.backup), 26, R.color.ink, true);
+        TextView heading = label(getString(R.string.backup), 26, R.attr.paletteInk, true);
         if (Build.VERSION.SDK_INT >= 28) {
             heading.setAccessibilityHeading(true);
         }
@@ -554,7 +607,7 @@ public final class MainActivity extends Activity {
                           Function<TodoStore.Task, LinearLayout> rowForTask) {
         List<TodoStore.Task> records = store.forDay(day, today);
         if (records.isEmpty()) {
-            addSpaced(container, label(getString(R.string.no_tasks), 16, R.color.muted, false), 12);
+            addSpaced(container, label(getString(R.string.no_tasks), 16, R.attr.paletteMuted, false), 12);
         }
         for (TodoStore.Task task : records) {
             addSpaced(container, rowForTask.apply(task), 12);
@@ -565,7 +618,7 @@ public final class MainActivity extends Activity {
         LinearLayout input = new LinearLayout(this);
         input.setOrientation(LinearLayout.VERTICAL);
         input.setPadding(dp(24), dp(8), dp(24), 0);
-        input.addView(label(format(day), 16, R.color.muted, false));
+        input.addView(label(format(day), 16, R.attr.paletteMuted, false));
 
         String savedBody = store.dailyEntry(day);
         EditText entry = entryEditor(R.string.daily_entry_hint, savedBody, 4, 10);
@@ -608,13 +661,13 @@ public final class MainActivity extends Activity {
         weeklyHeaderScroll.setVisibility(View.VISIBLE);
         weeklyHeaderScroll.scrollTo(0, 0);
         weeklyHeader.addView(button(R.string.back, view -> closeWeeklyEntry()));
-        TextView heading = label(getString(R.string.weekly_entry), 26, R.color.ink, true);
+        TextView heading = label(getString(R.string.weekly_entry), 26, R.attr.paletteInk, true);
         if (Build.VERSION.SDK_INT >= 28) {
             heading.setAccessibilityHeading(true);
         }
         addSpaced(weeklyHeader, heading, 6);
         weeklyHeader.addView(label(getString(R.string.week_range, format(monday),
-                format(monday.plusDays(6))), 16, R.color.muted, false));
+                format(monday.plusDays(6))), 16, R.attr.paletteMuted, false));
         EditText entry = entryEditor(R.string.weekly_entry_hint, store.weeklyEntry(monday), 3, 4);
         entry.addTextChangedListener(new TextWatcher() {
             @Override
@@ -639,11 +692,11 @@ public final class MainActivity extends Activity {
         Locale locale = getResources().getConfiguration().getLocales().get(0);
         int[][] states = {{android.R.attr.state_selected}, {}};
         ColorStateList fills = new ColorStateList(states,
-                new int[]{getColor(R.color.accent), getColor(R.color.card)});
+                new int[]{paletteColor(R.attr.paletteAccent), paletteColor(R.attr.paletteSurface)});
         ColorStateList text = new ColorStateList(states,
-                new int[]{getColor(R.color.card), getColor(R.color.ink)});
+                new int[]{paletteColor(R.attr.paletteOnAccent), paletteColor(R.attr.paletteInk)});
         ColorStateList ripple = ColorStateList.valueOf(
-                (getColor(R.color.ink) & 0x00FFFFFF) | 0x33000000);
+                (paletteColor(R.attr.paletteInk) & 0x00FFFFFF) | 0x33000000);
         for (int offset = 0; offset < 7; offset++) {
             LocalDate day = weekStart.plusDays(offset);
             Button date = new Button(this, null, android.R.attr.borderlessButtonStyle);
@@ -684,20 +737,20 @@ public final class MainActivity extends Activity {
     private void showWeekReview() {
         page.removeAllViews();
         LocalDate day = reviewDay;
-        page.addView(label(format(day, FormatStyle.FULL), 18, R.color.ink, true));
-        addSpaced(page, label(getString(R.string.daily_entry), 16, R.color.ink, true), 12);
+        page.addView(label(format(day, FormatStyle.FULL), 18, R.attr.paletteInk, true));
+        addSpaced(page, label(getString(R.string.daily_entry), 16, R.attr.paletteInk, true), 12);
         String body = store.dailyEntry(day);
         addSpaced(page, body.isEmpty()
-                ? label(getString(R.string.no_daily_entry), 16, R.color.muted, false)
-                : label(body, 16, R.color.ink, false), 4);
-        addSpaced(page, label(getString(R.string.tasks), 16, R.color.ink, true), 12);
+                ? label(getString(R.string.no_daily_entry), 16, R.attr.paletteMuted, false)
+                : label(body, 16, R.attr.paletteInk, false), 4);
+        addSpaced(page, label(getString(R.string.tasks), 16, R.attr.paletteInk, true), 12);
         addTasks(page, day, LocalDate.now(), task -> taskRow(task, day, null));
     }
 
     @Override
     public void onBackPressed() {
         if (drawer.isDrawerVisible(Gravity.LEFT)) {
-            drawer.closeDrawer(Gravity.LEFT);
+            drawer.closeDrawer(Gravity.LEFT, false);
         } else if (weekStart != null) {
             closeWeeklyEntry();
         } else if (backupOpen) {
@@ -767,13 +820,13 @@ public final class MainActivity extends Activity {
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(dp(16), dp(14), dp(16), dp(12));
         GradientDrawable background = new GradientDrawable();
-        background.setColor(getColor(R.color.card));
+        background.setColor(paletteColor(R.attr.paletteSurface));
         background.setCornerRadius(dp(16));
         row.setBackground(background);
 
         LinearLayout heading = new LinearLayout(this);
         heading.setGravity(Gravity.CENTER_VERTICAL);
-        heading.addView(label(task.title(), 18, R.color.ink, true),
+        heading.addView(label(task.title(), 18, R.attr.paletteInk, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         if (control != null) {
             heading.addView(control, dp(48), dp(48));
@@ -788,20 +841,20 @@ public final class MainActivity extends Activity {
             case COMPLETED_LATE -> R.string.completed_late;
         };
         addSpaced(row, label(getString(statusText), 15,
-                status == TodoStore.TaskStatus.INCOMPLETE ? R.color.muted : R.color.accent, true), 4);
+                status == TodoStore.TaskStatus.INCOMPLETE ? R.attr.paletteMuted : R.attr.paletteAccent, true), 4);
         addSpaced(row, label(getString(R.string.start_date, format(task.startDate())),
-                14, R.color.muted, false), 8);
+                14, R.attr.paletteMuted, false), 8);
         if (task.dueDate() != null) {
             boolean dueOnSelectedDay = day.equals(task.dueDate());
             row.addView(label(getString(R.string.due_date, format(task.dueDate())),
-                    14, dueOnSelectedDay ? R.color.accent : R.color.muted, dueOnSelectedDay));
+                    14, dueOnSelectedDay ? R.attr.paletteAccent : R.attr.paletteMuted, dueOnSelectedDay));
             if (!completed && dueOnSelectedDay) {
-                row.addView(label(getString(R.string.due_today), 14, R.color.accent, true));
+                row.addView(label(getString(R.string.due_today), 14, R.attr.paletteAccent, true));
             }
         }
         if (completed) {
             row.addView(label(getString(R.string.completion_date, format(task.completionDate())),
-                    14, R.color.muted, false));
+                    14, R.attr.paletteMuted, false));
         }
         return row;
     }
@@ -832,7 +885,7 @@ public final class MainActivity extends Activity {
         Button options = new Button(this, null, android.R.attr.borderlessButtonStyle);
         options.setText("\u22ee");
         options.setTextSize(24);
-        options.setTextColor(getColor(R.color.accent));
+        options.setTextColor(paletteColor(R.attr.paletteAccent));
         options.setContentDescription(getString(R.string.task_options));
         options.setPadding(0, 0, 0, 0);
         options.setOnClickListener(anchor -> showTaskMenu(anchor, task));
@@ -848,7 +901,7 @@ public final class MainActivity extends Activity {
 
     private void updateTaskHighlight(LinearLayout row, boolean selected) {
         GradientDrawable background = (GradientDrawable) row.getBackground();
-        background.setStroke(selected ? dp(2) : 0, getColor(R.color.accent));
+        background.setStroke(selected ? dp(2) : 0, paletteColor(R.attr.paletteAccent));
     }
 
     private record TaskSelection(LocalDate day, Set<Long> ids) {}
@@ -970,7 +1023,7 @@ public final class MainActivity extends Activity {
 
         private void show(String initialTitle, Bundle draft) {
             boolean editing = taskId != null;
-            dialog = new Dialog(MainActivity.this, R.style.AppTheme);
+            dialog = new Dialog(MainActivity.this, palette.theme);
             dialog.setTitle(editing ? R.string.edit_task : R.string.add_task);
             dialog.setCanceledOnTouchOutside(false);
             taskForm = this;
@@ -998,7 +1051,7 @@ public final class MainActivity extends Activity {
             }
             addSpaced(input, title, 0);
 
-            error = label("", 14, android.R.color.holo_red_dark, false);
+            error = label("", 14, R.attr.paletteError, false);
             error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             error.setVisibility(View.GONE);
 
@@ -1154,11 +1207,15 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private TextView label(String text, int size, int color, boolean bold) {
+    private int paletteColor(int attribute) {
+        return Palette.color(this, attribute);
+    }
+
+    private TextView label(String text, int size, int colorAttribute, boolean bold) {
         TextView label = new TextView(this);
         label.setText(text);
         label.setTextSize(size);
-        label.setTextColor(getColor(color));
+        label.setTextColor(paletteColor(colorAttribute));
         if (bold) {
             label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         }
@@ -1169,7 +1226,7 @@ public final class MainActivity extends Activity {
         Button button = new Button(this);
         button.setText(text);
         button.setAllCaps(false);
-        button.setTextColor(getColor(R.color.accent));
+        button.setTextColor(paletteColor(R.attr.paletteAccent));
         button.setOnClickListener(action);
         return button;
     }
