@@ -15,6 +15,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.hasDescendant;
 import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static com.yiweiboi.todo.NavigationActions.openDestination;
 import static org.hamcrest.Matchers.allOf;
 
 import android.widget.DatePicker;
@@ -48,12 +49,12 @@ public class WeeklyEntryWorkflowTest {
             openWeek();
             onView(isAssignableFrom(EditText.class)).perform(replaceText(reflection), closeSoftKeyboard());
 
-            tap("Back to day");
+            tap("Back");
             chooseDate(sunday.minusDays(6));
             openWeek();
             onView(isAssignableFrom(EditText.class)).check(matches(withText(reflection)));
 
-            tap("Back to day");
+            tap("Back");
             chooseDate(sunday.plusDays(1));
             openWeek();
             onView(withText(reflection)).check(doesNotExist());
@@ -64,7 +65,7 @@ public class WeeklyEntryWorkflowTest {
             chooseDate(sunday.plusDays(1));
             openWeek();
             onView(isAssignableFrom(EditText.class)).check(matches(withText(nextReflection)));
-            tap("Back to day");
+            tap("Back");
             chooseDate(sunday);
             openWeek();
             onView(isAssignableFrom(EditText.class)).check(matches(withText(reflection)));
@@ -131,7 +132,7 @@ public class WeeklyEntryWorkflowTest {
             toggleDay("Show", sunday);
             onView(withText(task)).check(doesNotExist());
 
-            tap("Back to day");
+            tap("Back");
             chooseDate(saturday);
             taskText(task, "Edit dates").perform(scrollTo(), click());
             pickTaskDate(dueDate, sunday);
@@ -168,7 +169,7 @@ public class WeeklyEntryWorkflowTest {
     }
 
     private void chooseDate(LocalDate date) {
-        tap("Choose date");
+        openDestination("Choose Date");
         confirmDate(date);
     }
 
@@ -179,7 +180,7 @@ public class WeeklyEntryWorkflowTest {
     }
 
     private void openWeek() {
-        tap("Weekly Entry");
+        openDestination("Weekly Entry");
     }
 
     private void tap(String text) {

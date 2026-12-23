@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.database.sqlite.SQLiteException;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -27,16 +28,21 @@ import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
+import androidx.drawerlayout.widget.DrawerLayout;
+
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.time.temporal.ChronoUnit;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -45,21 +51,27 @@ import java.util.function.Consumer;
 public final class MainActivity extends Activity {
     private static final String SELECTED_DAY = "selectedDay";
     private static final String WEEK_START = "weekStart";
+    private static final String BACKUP_OPEN = "backupOpen";
     private static final int EXPORT_BACKUP = 1;
     private static final int RESTORE_BACKUP = 2;
 
     private TodoStore store;
     private ScrollView scroll;
     private LinearLayout page;
+    private DrawerLayout drawer;
+    private LinearLayout dailyHeader;
+    private TextView dayTitle;
+    private TextView dayDate;
     private ScrollView weeklyHeaderScroll;
     private LinearLayout weeklyHeader;
     private LocalDate selectedDay;
     private LocalDate weekStart;
+    private boolean backupOpen;
     private final Set<LocalDate> expandedDays = new HashSet<>();
     private AlertDialog dailyEntryEditor;
     private AlertDialog backupProgress;
     private BackupJob backupJob;
-    private OnBackInvokedCallback weeklyBack;
+    private OnBackInvokedCallback backCallback;
     private final BroadcastReceiver calendarChanges = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -78,6 +90,7 @@ public final class MainActivity extends Activity {
         LinearLayout screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
         screen.setFocusableInTouchMode(true);
+        addDailyHeader(screen);
         weeklyHeader = new LinearLayout(this);
         weeklyHeader.setOrientation(LinearLayout.VERTICAL);
         weeklyHeader.setPadding(dp(20), dp(12), dp(20), 0);
@@ -105,9 +118,11 @@ public final class MainActivity extends Activity {
         scroll.addView(page);
         screen.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        FrameLayout root = new FrameLayout(this);
+        addDrawer(root, screen);
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
-            screen.setOnApplyWindowInsetsListener((view, insets) -> {
+            root.setOnApplyWindowInsetsListener((view, insets) -> {
                 var safe = insets.getInsets(WindowInsets.Type.systemBars()
                         | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
@@ -115,9 +130,11 @@ public final class MainActivity extends Activity {
             });
         }
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        setContentView(screen);
+        setContentView(root);
         if (state != null && state.getString(WEEK_START) != null) {
             showWeeklyEntry(LocalDate.parse(state.getString(WEEK_START)));
+        } else if (state != null && state.getBoolean(BACKUP_OPEN)) {
+            showBackup();
         }
         if (getLastNonConfigurationInstance() instanceof BackupJob job) {
             watchBackup(job);
@@ -152,6 +169,7 @@ public final class MainActivity extends Activity {
         if (weekStart != null) {
             state.putString(WEEK_START, weekStart.toString());
         }
+        state.putBoolean(BACKUP_OPEN, backupOpen);
     }
 
     @Override
@@ -162,7 +180,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        unregisterWeeklyBack();
+        unregisterBackCallback();
         if (backupJob != null) {
             backupJob.observer = null;
             backupProgress.dismiss();
@@ -176,7 +194,7 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshScreen() {
-        if (backupJob != null) {
+        if (backupJob != null || backupOpen) {
             return;
         }
         if (weekStart == null) {
@@ -192,48 +210,156 @@ public final class MainActivity extends Activity {
         boolean isToday = day.equals(today);
         page.removeAllViews();
 
-        TextView heading = label(getString(isToday ? R.string.today : R.string.selected_day),
-                34, R.color.ink, true);
-        page.addView(heading);
-        page.addView(label(format(day), 16, R.color.muted, false));
-        addSpaced(page, button(R.string.choose_date, view -> chooseDate(day)), 12);
-        if (isToday) {
-            page.addView(button(R.string.backup, view -> showBackupOptions()));
-        } else {
-            page.addView(button(R.string.back_to_today, view -> selectDay(null)));
-        }
-        if (!day.isAfter(today)) {
-            addSpaced(page, button(R.string.daily_entry, view -> showDailyEntry(day)), 6);
-            String body = store.dailyEntry(day);
-            if (!body.isEmpty()) {
-                TextView preview = label(body, 16, R.color.ink, false);
-                preview.setMaxLines(3);
-                preview.setEllipsize(TextUtils.TruncateAt.END);
-                addSpaced(page, preview, 6);
-            }
-        }
-        addSpaced(page, button(R.string.weekly_entry, view -> showWeeklyEntry(day)), 6);
-
+        dayTitle.setText(relativeDayTitle(today, day));
+        dayDate.setText(format(day));
         TextView tasksHeading = label(getString(R.string.tasks), 23, R.color.ink, true);
         if (Build.VERSION.SDK_INT >= 28) {
-            heading.setAccessibilityHeading(true);
             tasksHeading.setAccessibilityHeading(true);
         }
-        addSpaced(page, tasksHeading, 20);
+        page.addView(tasksHeading);
         if (isToday) {
             addSpaced(page, button(R.string.add_task, view -> new TaskEditor(null).show()), 6);
         }
 
         addTasks(page, day, today, true);
+        if (!day.isAfter(today)) {
+            addSpaced(page, button(R.string.daily_entry, view -> showDailyEntry(day)), 20);
+            String body = store.dailyEntry(day);
+            TextView preview = body.isEmpty()
+                    ? label(getString(R.string.no_daily_entry), 16, R.color.muted, false)
+                    : label(body, 16, R.color.ink, false);
+            preview.setMaxLines(3);
+            preview.setEllipsize(TextUtils.TruncateAt.END);
+            addSpaced(page, preview, 6);
+        }
     }
 
-    private void showBackupOptions() {
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.backup)
-                .setItems(new String[]{getString(R.string.export_backup), getString(R.string.restore_backup)},
-                        (dialog, option) -> chooseBackupFile(option == 0 ? EXPORT_BACKUP : RESTORE_BACKUP))
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+    private void addDailyHeader(LinearLayout screen) {
+        dailyHeader = new LinearLayout(this);
+        dailyHeader.setOrientation(LinearLayout.VERTICAL);
+        dailyHeader.setPadding(dp(20), dp(8), dp(20), 0);
+        screen.addView(dailyHeader);
+
+        LinearLayout navigation = new LinearLayout(this);
+        navigation.setGravity(Gravity.CENTER_VERTICAL);
+        dailyHeader.addView(navigation);
+        navigation.addView(headerButton("☰", R.string.open_menu, view -> drawer.openDrawer(Gravity.LEFT, false)));
+        navigation.addView(headerButton("‹", R.string.previous_day, view -> stepDay(-1)));
+        dayDate = label("", 16, R.color.muted, false);
+        dayDate.setGravity(Gravity.CENTER);
+        navigation.addView(dayDate, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        navigation.addView(headerButton("›", R.string.next_day, view -> stepDay(1)));
+
+        dayTitle = label("", 34, R.color.ink, true);
+        if (Build.VERSION.SDK_INT >= 28) {
+            dayTitle.setAccessibilityHeading(true);
+        }
+        dailyHeader.addView(dayTitle);
+    }
+
+    private Button headerButton(String symbol, int description, View.OnClickListener action) {
+        Button control = button(description, action);
+        control.setText(symbol);
+        control.setTextSize(22);
+        control.setContentDescription(getString(description));
+        control.setMinimumWidth(0);
+        control.setMinWidth(0);
+        control.setPadding(0, 0, 0, 0);
+        control.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+        return control;
+    }
+
+    private String relativeDayTitle(LocalDate today, LocalDate day) {
+        long offset = ChronoUnit.DAYS.between(today, day);
+        if (offset == 0) return getString(R.string.today);
+        if (offset == -1) return getString(R.string.yesterday);
+        if (offset == 1) return getString(R.string.tomorrow);
+        return getString(offset < 0 ? R.string.days_ago : R.string.days_from_today, Math.abs(offset));
+    }
+
+    private void stepDay(int delta) {
+        LocalDate today = LocalDate.now();
+        LocalDate day = (selectedDay == null ? today : selectedDay).plusDays(delta);
+        selectDay(day.equals(today) ? null : day);
+    }
+
+    private void addDrawer(FrameLayout root, LinearLayout screen) {
+        drawer = new DrawerLayout(this);
+        root.addView(drawer);
+        drawer.addView(screen, new DrawerLayout.LayoutParams(
+                DrawerLayout.LayoutParams.MATCH_PARENT, DrawerLayout.LayoutParams.MATCH_PARENT));
+
+        LinearLayout destinations = new LinearLayout(this);
+        destinations.setOrientation(LinearLayout.VERTICAL);
+        destinations.setPadding(dp(16), dp(12), dp(16), dp(12));
+        addDestination(destinations, R.string.today, () -> selectDay(null));
+        addDestination(destinations, R.string.choose_date, () -> chooseDate(currentDay()));
+        addDestination(destinations, R.string.weekly_entry, () -> showWeeklyEntry(currentDay()));
+        addDestination(destinations, R.string.backup, this::showBackup);
+
+        ScrollView panel = new ScrollView(this);
+        panel.setBackgroundColor(getColor(R.color.card));
+        panel.addView(destinations);
+        drawer.addView(panel, new DrawerLayout.LayoutParams(
+                dp(280), DrawerLayout.LayoutParams.MATCH_PARENT, Gravity.LEFT));
+        drawer.setDrawerTitle(Gravity.LEFT, getString(R.string.navigation_menu));
+        drawer.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
+            @Override
+            public void onDrawerOpened(View drawerView) {
+                updateBackCallback();
+            }
+
+            @Override
+            public void onDrawerClosed(View drawerView) {
+                updateBackCallback();
+            }
+        });
+        setDailyNavigation(true);
+    }
+
+    private void addDestination(LinearLayout panel, int title, Runnable action) {
+        addSpaced(panel, button(title, view -> {
+            drawer.closeDrawer(Gravity.LEFT, false);
+            action.run();
+        }), 4);
+    }
+
+    private LocalDate currentDay() {
+        return selectedDay == null ? LocalDate.now() : selectedDay;
+    }
+
+    private void setDailyNavigation(boolean enabled) {
+        dailyHeader.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        drawer.setDrawerLockMode(enabled ? DrawerLayout.LOCK_MODE_UNLOCKED
+                : DrawerLayout.LOCK_MODE_LOCKED_CLOSED, Gravity.LEFT);
+        if (Build.VERSION.SDK_INT >= 29) {
+            // Reserve only the upper left edge for the drawer when system gesture navigation is on.
+            drawer.setSystemGestureExclusionRects(enabled
+                    ? Collections.singletonList(new Rect(0, 0, dp(24), dp(96)))
+                    : Collections.emptyList());
+        }
+        updateBackCallback();
+    }
+
+    private void showBackup() {
+        backupOpen = true;
+        setDailyNavigation(false);
+        page.removeAllViews();
+        addSpaced(page, button(R.string.back, view -> closeBackup()), 0);
+        TextView heading = label(getString(R.string.backup), 26, R.color.ink, true);
+        if (Build.VERSION.SDK_INT >= 28) {
+            heading.setAccessibilityHeading(true);
+        }
+        addSpaced(page, heading, 6);
+        addSpaced(page, button(R.string.export_backup, view -> chooseBackupFile(EXPORT_BACKUP)), 12);
+        addSpaced(page, button(R.string.restore_backup, view -> chooseBackupFile(RESTORE_BACKUP)), 6);
+        scroll.scrollTo(0, 0);
+    }
+
+    private void closeBackup() {
+        backupOpen = false;
+        returnToDay();
     }
 
     private void chooseBackupFile(int request) {
@@ -370,9 +496,10 @@ public final class MainActivity extends Activity {
     private void showWeeklyEntry(LocalDate day) {
         LocalDate monday = TodoStore.startOfWeek(day);
         weekStart = monday;
+        setDailyNavigation(false);
         weeklyHeaderScroll.setVisibility(View.VISIBLE);
         weeklyHeaderScroll.scrollTo(0, 0);
-        weeklyHeader.addView(button(R.string.back_to_day, view -> closeWeeklyEntry()));
+        weeklyHeader.addView(button(R.string.back, view -> closeWeeklyEntry()));
         TextView heading = label(getString(R.string.weekly_entry), 26, R.color.ink, true);
         if (Build.VERSION.SDK_INT >= 28) {
             heading.setAccessibilityHeading(true);
@@ -384,11 +511,6 @@ public final class MainActivity extends Activity {
                 3, 4, body -> store.saveWeeklyEntry(monday, body)), 6);
         showWeekReview();
         scroll.scrollTo(0, 0);
-        if (Build.VERSION.SDK_INT >= 33) {
-            weeklyBack = this::closeWeeklyEntry;
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, weeklyBack);
-        }
     }
 
     private void showWeekReview() {
@@ -429,8 +551,12 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (weekStart != null) {
+        if (drawer.isDrawerVisible(Gravity.LEFT)) {
+            drawer.closeDrawer(Gravity.LEFT);
+        } else if (weekStart != null) {
             closeWeeklyEntry();
+        } else if (backupOpen) {
+            closeBackup();
         } else {
             super.onBackPressed();
         }
@@ -439,19 +565,36 @@ public final class MainActivity extends Activity {
     private void closeWeeklyEntry() {
         getSystemService(InputMethodManager.class)
                 .hideSoftInputFromWindow(weeklyHeader.getWindowToken(), 0);
-        unregisterWeeklyBack();
         weekStart = null;
         expandedDays.clear();
         weeklyHeader.removeAllViews();
         weeklyHeaderScroll.setVisibility(View.GONE);
+        returnToDay();
+    }
+
+    private void returnToDay() {
+        setDailyNavigation(true);
         showDay();
         scroll.scrollTo(0, 0);
     }
 
-    private void unregisterWeeklyBack() {
-        if (Build.VERSION.SDK_INT >= 33 && weeklyBack != null) {
-            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(weeklyBack);
-            weeklyBack = null;
+    private void updateBackCallback() {
+        if (Build.VERSION.SDK_INT < 33) {
+            return;
+        }
+        if (weekStart == null && !backupOpen && !drawer.isDrawerOpen(Gravity.LEFT)) {
+            unregisterBackCallback();
+        } else if (backCallback == null) {
+            backCallback = this::onBackPressed;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);
+        }
+    }
+
+    private void unregisterBackCallback() {
+        if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+            backCallback = null;
         }
     }
 

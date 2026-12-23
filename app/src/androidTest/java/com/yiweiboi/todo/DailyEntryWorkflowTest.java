@@ -11,6 +11,7 @@ import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static com.yiweiboi.todo.NavigationActions.openDestination;
 
 import android.widget.DatePicker;
 import android.widget.EditText;
@@ -56,7 +57,7 @@ public class DailyEntryWorkflowTest {
             openEntry().perform(replaceText(pastEntry), closeSoftKeyboard());
             closeEntry();
 
-            onView(withText("Back to Today")).perform(scrollTo(), click());
+            openDestination("Today");
             openEntry().check(matches(withText(todayEntry)));
             closeEntry();
             chooseDate(yesterday);
@@ -72,7 +73,7 @@ public class DailyEntryWorkflowTest {
     }
 
     private void chooseDate(LocalDate date) {
-        onView(withText("Choose date")).perform(scrollTo(), click());
+        openDestination("Choose Date");
         onView(isAssignableFrom(DatePicker.class)).inRoot(isDialog())
                 .perform(setDate(date.getYear(), date.getMonthValue(), date.getDayOfMonth()));
         onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click());

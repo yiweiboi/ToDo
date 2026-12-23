@@ -15,6 +15,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static com.yiweiboi.todo.NavigationActions.openDestination;
 import static org.hamcrest.Matchers.allOf;
 
 import android.view.View;
@@ -56,7 +57,7 @@ public class TodayWorkflowTest {
         }
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
-            onView(withText("Today")).check(matches(isDisplayed()));
+            onView(allOf(withText("Today"), isDisplayed())).check(matches(isDisplayed()));
             onView(withText(date)).check(matches(isDisplayed()));
             assertTaskText(earlierTask, "Incomplete", "Start Date: " + yesterdayDate);
             enterNewTaskTitle(task);
@@ -71,13 +72,13 @@ public class TodayWorkflowTest {
             assertTaskText(earlierTask, "Incomplete", "Start Date: " + yesterdayDate);
             onView(inTask(earlierTask, "Mark complete")).check(doesNotExist());
             onView(withText(task)).check(doesNotExist());
-            onView(withText("Back to Today")).perform(scrollTo(), click());
+            openDestination("Today");
             assertTaskText(task, "Completed", "Completion Date: " + date);
             chooseDate(yesterday);
         }
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
-            onView(withText("Today")).check(matches(isDisplayed()));
+            onView(allOf(withText("Today"), isDisplayed())).check(matches(isDisplayed()));
             assertTaskText(task, "Completed", "Start Date: " + date);
             onView(inTask(task, "Completion Date: " + date)).perform(scrollTo())
                     .check(matches(isDisplayed()));
@@ -107,8 +108,7 @@ public class TodayWorkflowTest {
             app.moveToState(Lifecycle.State.CREATED);
             TimeZone.setDefault(TimeZone.getTimeZone("GMT+12:00"));
             app.moveToState(Lifecycle.State.RESUMED);
-            onView(withText(nextDay.format(dateFormat))).perform(scrollTo())
-                    .check(matches(isDisplayed()));
+            onView(withText(nextDay.format(dateFormat))).check(matches(isDisplayed()));
             assertTaskText(carried, "Incomplete", "Start Date: " + firstDay.format(dateFormat));
             assertTaskText(scheduled, "Incomplete", "Start Date: " + nextDay.format(dateFormat));
         } finally {
@@ -193,7 +193,7 @@ public class TodayWorkflowTest {
             pickEditorDate("Start Date: " + today.format(dateFormat), today.plusDays(1));
             saveTask();
             onView(withText("Due Date cannot be before Start Date")).inRoot(isDialog())
-                    .check(matches(isDisplayed()));
+                    .perform(scrollTo()).check(matches(isDisplayed()));
             pickEditorDate("Start Date: " + today.plusDays(1).format(dateFormat), today);
             onView(withText("Clear Due Date")).inRoot(isDialog()).perform(scrollTo(), click());
             saveTask();
@@ -279,7 +279,7 @@ public class TodayWorkflowTest {
             onView(inTask(task, "Due today")).perform(scrollTo()).check(matches(isDisplayed()));
             onView(inTask(task, "Mark complete")).check(doesNotExist());
 
-            onView(withText("Back to Today")).perform(scrollTo(), click());
+            openDestination("Today");
             onView(inTask(task, "Mark complete")).perform(scrollTo(), click());
             assertTaskText(task, "Completed", completionDate);
             chooseDate(today.plusDays(1));
@@ -302,7 +302,7 @@ public class TodayWorkflowTest {
     }
 
     private void chooseDate(LocalDate date) {
-        onView(withText("Choose date")).perform(scrollTo(), click());
+        openDestination("Choose Date");
         confirmDate(date);
     }
 

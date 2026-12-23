@@ -4,9 +4,11 @@ ToDo is an offline Android app for personal planning. It opens on the device’s
 
 The daily list shows each task’s status as of the selected day. Tasks completed after their Due Date show as **Completed Late** on the Completion Date. Use **Edit dates** to correct dates or **Undo completion** to reopen a task. Daily lists reflect those changes using the task’s current dates, which are saved on the device.
 
+The Daily Entry preview appears below the tasks. Use the arrows beside the date to move one day at a time. Open the navigation drawer with the menu button or swipe right from the upper left edge. Use **Today** to return to the current day, **Choose Date** to jump to a date, or **Weekly Entry** to open the selected day’s week.
+
 ## Move your records to another phone
 
-On **Today**, open **Backup** and choose **Export backup**. Save the JSON file to a local folder. It contains all tasks and their dates, Daily Entries, and Weekly Entries.
+Open **Backup** from the navigation drawer and choose **Export backup**. Save the JSON file to a local folder. It contains all tasks and their dates, Daily Entries, and Weekly Entries.
 
 Transfer the file to your new phone. In a fresh installation of ToDo, open **Backup**, choose **Restore backup**, and select the file. Both actions work offline without an account.
 

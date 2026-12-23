@@ -15,6 +15,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static com.yiweiboi.todo.NavigationActions.openDestination;
 import static androidx.test.platform.app.InstrumentationRegistry.getInstrumentation;
 import static org.hamcrest.Matchers.allOf;
 import static org.junit.Assert.fail;
@@ -76,10 +77,9 @@ public class BackupWorkflowTest {
                 onView(isAssignableFrom(EditText.class)).inRoot(isDialog())
                         .perform(replaceText(daily), closeSoftKeyboard());
                 onView(withText("Done")).inRoot(isDialog()).perform(click());
-                tap("Weekly Entry");
+                openDestination("Weekly Entry");
                 onView(isAssignableFrom(EditText.class)).perform(replaceText(weekly), closeSoftKeyboard());
-                tap("Back to day");
-                tap("Back to Today");
+                tap("Back");
                 openBackupAction("Export backup");
                 openDownloads();
                 Bundle name = new Bundle();
@@ -89,6 +89,8 @@ public class BackupWorkflowTest {
                 clickExternalText("Save");
                 waitForText("Backup exported.");
                 onView(withText("OK")).inRoot(isDialog()).perform(click());
+                tap("Back");
+                onView(withText(format(completion, FormatStyle.MEDIUM))).check(matches(isDisplayed()));
             }
 
             clearFixtureDatabase(context, databaseDirectory);
@@ -112,7 +114,7 @@ public class BackupWorkflowTest {
                 onView(withText(daily)).perform(scrollTo()).check(matches(isDisplayed()));
                 chooseDate(completion.minusDays(1));
                 assertTaskText(task, "Overdue");
-                tap("Weekly Entry");
+                openDestination("Weekly Entry");
                 onView(isAssignableFrom(EditText.class)).check(matches(withText(weekly)));
                 tap("Show " + format(completion, FormatStyle.FULL));
                 assertTaskText(task, "Completed Late");
@@ -140,8 +142,8 @@ public class BackupWorkflowTest {
     }
 
     private void openBackupAction(String action) {
-        tap("Backup");
-        onView(withText(action)).inRoot(isDialog()).perform(click());
+        openDestination("Backup");
+        tap(action);
     }
 
     private void addTask(String title, LocalDate start, LocalDate due) {
@@ -160,7 +162,7 @@ public class BackupWorkflowTest {
     }
 
     private void chooseDate(LocalDate date) {
-        tap("Choose date");
+        openDestination("Choose Date");
         confirmDate(date);
     }
 

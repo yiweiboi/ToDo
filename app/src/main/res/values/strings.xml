@@ -1,9 +1,15 @@
 <resources>
     <string name="app_name">ToDo</string>
     <string name="today">Today</string>
-    <string name="selected_day">Selected day</string>
-    <string name="choose_date">Choose date</string>
-    <string name="back_to_today">Back to Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="tomorrow">Tomorrow</string>
+    <string name="days_ago">%1$d days ago</string>
+    <string name="days_from_today">%1$d days from today</string>
+    <string name="previous_day">Previous day</string>
+    <string name="next_day">Next day</string>
+    <string name="choose_date">Choose Date</string>
+    <string name="open_menu">Open navigation menu</string>
+    <string name="navigation_menu">Navigation menu</string>
     <string name="backup">Backup</string>
     <string name="export_backup">Export backup</string>
     <string name="restore_backup">Restore backup</string>
@@ -16,10 +22,11 @@
     <string name="backup_no_picker">Android could not open the file picker.</string>
     <string name="daily_entry">Daily Entry</string>
     <string name="daily_entry_hint">Write about this day</string>
+    <string name="no_daily_entry">No Daily Entry for this day.</string>
     <string name="weekly_entry">Weekly Entry</string>
     <string name="weekly_entry_hint">Write about this week</string>
     <string name="week_range">%1$s – %2$s</string>
-    <string name="back_to_day">Back to day</string>
+    <string name="back">Back</string>
     <string name="show_review_day">Show %1$s</string>
     <string name="hide_review_day">Hide %1$s</string>
     <string name="done">Done</string>
