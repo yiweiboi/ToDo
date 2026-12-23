@@ -6,26 +6,24 @@ import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
-import static androidx.test.espresso.contrib.PickerActions.setDate;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.ViewMatchers.hasDescendant;
 import static androidx.test.espresso.matcher.ViewMatchers.hasErrorText;
-import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
 import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.CalendarActions.chooseDate;
+import static com.yiweiboi.todo.CalendarActions.pickTaskEditDate;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
 import static com.yiweiboi.todo.TaskFormActions.addTask;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskDue;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskStart;
 import static com.yiweiboi.todo.TaskFormActions.fullTaskDate;
-import static com.yiweiboi.todo.TaskFormActions.openTaskForm;
+import static com.yiweiboi.todo.TaskFormActions.startTaskDraft;
 import static org.hamcrest.Matchers.allOf;
 
 import android.view.View;
-import android.widget.DatePicker;
 
 import androidx.lifecycle.Lifecycle;
 import androidx.test.core.app.ActivityScenario;
@@ -54,7 +52,7 @@ public class TodayWorkflowTest {
         String date = scheduled.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM));
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
-            openTaskForm(task);
+            startTaskDraft(task);
             chooseTaskStart(today, scheduled);
             chooseTaskDue(null, scheduled, scheduled);
             addTask();
@@ -70,7 +68,7 @@ public class TodayWorkflowTest {
     public void rejectBlankTitleAndDiscardTheDraftOnCancel() {
         String task = "Cancelled capture " + UUID.randomUUID();
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
-            openTaskForm("   ");
+            startTaskDraft("   ");
             addTask();
             onView(withId(R.id.task_title)).inRoot(isDialog())
                     .check(matches(hasErrorText("Enter a task title")))
@@ -91,7 +89,7 @@ public class TodayWorkflowTest {
         String dueOnTask = "Due Date: " + due.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM));
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
-            openTaskForm(task);
+            startTaskDraft(task);
             chooseTaskDue(null, today, due);
             onView(withText(dueValue)).inRoot(isDialog()).perform(scrollTo(), click());
             CalendarActions.tapDate(due.getDayOfMonth() == 1 ? due.plusDays(1) : due.minusDays(1));
@@ -103,6 +101,31 @@ public class TodayWorkflowTest {
             assertTaskText(task, "Incomplete", "Start Date: " + today.format(
                     DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)));
             onView(inTask(task, dueOnTask)).check(doesNotExist());
+        }
+    }
+
+    @Test
+    public void recreateWhileChoosingAStartDateKeepsTheDraftAndCalendarSelection() {
+        LocalDate today = LocalDate.now();
+        LocalDate start = today.plusMonths(1);
+        LocalDate due = start.plusDays(2);
+        String task = "Recreated draft " + UUID.randomUUID();
+
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            startTaskDraft(task);
+            chooseTaskDue(null, today, due);
+            onView(withText("Start Date: " + fullTaskDate(today))).inRoot(isDialog())
+                    .perform(scrollTo(), click());
+            CalendarActions.browseMonths(today, start);
+            CalendarActions.tapDate(start);
+
+            app.recreate();
+            onView(withText("Confirm")).inRoot(isDialog()).perform(click());
+            onView(withId(R.id.task_title)).inRoot(isDialog()).check(matches(withText(task)));
+            onView(withText("Start Date: " + fullTaskDate(start))).inRoot(isDialog())
+                    .check(matches(isDisplayed()));
+            onView(withText("Due Date: " + fullTaskDate(due))).inRoot(isDialog())
+                    .check(matches(isDisplayed()));
         }
     }
 
@@ -126,7 +149,7 @@ public class TodayWorkflowTest {
             onView(allOf(withText("Today"), isDisplayed())).check(matches(isDisplayed()));
             onView(withText(date)).check(matches(isDisplayed()));
             assertTaskText(earlierTask, "Incomplete", "Start Date: " + yesterdayDate);
-            openTaskForm(task);
+            startTaskDraft(task);
             addTask();
             assertTaskText(task, "Incomplete", "Start Date: " + date);
 
@@ -163,9 +186,9 @@ public class TodayWorkflowTest {
             String carried = "Carry " + UUID.randomUUID();
             String scheduled = "Scheduled " + UUID.randomUUID();
 
-            openTaskForm(carried);
+            startTaskDraft(carried);
             addTask();
-            openTaskForm(scheduled);
+            startTaskDraft(scheduled);
             chooseTaskStart(firstDay, nextDay);
             addTask();
             assertTaskText(carried, "Incomplete", "Start Date: " + firstDay.format(dateFormat));
@@ -183,6 +206,35 @@ public class TodayWorkflowTest {
     }
 
     @Test
+    public void openTaskFormUpdatesTheDefaultStartDateWhenTheLocalDateAdvances() {
+        TimeZone original = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("GMT-12:00"));
+        String task = "Capture after midnight " + UUID.randomUUID();
+
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            LocalDate firstDay = LocalDate.now();
+            LocalDate nextDay = firstDay.plusDays(1);
+            startTaskDraft(task);
+            onView(withText("Start Date: " + fullTaskDate(firstDay))).inRoot(isDialog())
+                    .check(matches(isDisplayed()));
+
+            app.moveToState(Lifecycle.State.CREATED);
+            TimeZone.setDefault(TimeZone.getTimeZone("GMT+12:00"));
+            app.moveToState(Lifecycle.State.RESUMED);
+            onView(withText("Start Date: " + fullTaskDate(nextDay))).inRoot(isDialog())
+                    .check(matches(isDisplayed()));
+            addTask();
+
+            String date = nextDay.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM));
+            assertTaskText(task, "Incomplete", "Start Date: " + date);
+            chooseDate(nextDay, firstDay);
+            onView(withText(task)).check(doesNotExist());
+        } finally {
+            TimeZone.setDefault(original);
+        }
+    }
+
+    @Test
     public void backdateCompletionAndUndoAcrossDailyLists() {
         LocalDate today = LocalDate.now();
         LocalDate start = today.minusDays(3);
@@ -192,21 +244,21 @@ public class TodayWorkflowTest {
         String task = "Backdated task " + UUID.randomUUID();
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
-            openTaskForm(task);
+            startTaskDraft(task);
             chooseTaskStart(today, start);
             addTask();
             assertTaskText(task, "Incomplete", "Start Date: " + start.format(dateFormat));
 
             onView(inTask(task, "Edit dates")).perform(scrollTo(), click());
-            pickEditorDate("Set Completion Date", scheduled);
+            pickTaskEditDate("Set Completion Date", scheduled);
             saveTask();
             onView(withText("Completion Date cannot be in the future")).inRoot(isDialog())
                     .check(matches(isDisplayed()));
-            pickEditorDate("Completion Date: " + scheduled.format(dateFormat), start.minusDays(1));
+            pickTaskEditDate("Completion Date: " + scheduled.format(dateFormat), start.minusDays(1));
             saveTask();
             onView(withText("Completion Date cannot be before Start Date")).inRoot(isDialog())
                     .check(matches(isDisplayed()));
-            pickEditorDate("Completion Date: " + start.minusDays(1).format(dateFormat), completion);
+            pickTaskEditDate("Completion Date: " + start.minusDays(1).format(dateFormat), completion);
             saveTask();
             onView(withText(task)).check(doesNotExist());
 
@@ -223,7 +275,7 @@ public class TodayWorkflowTest {
 
             chooseDate(scheduled, today);
             onView(inTask(task, "Edit dates")).perform(scrollTo(), click());
-            pickEditorDate("Start Date: " + start.format(dateFormat), scheduled);
+            pickTaskEditDate("Start Date: " + start.format(dateFormat), scheduled);
             saveTask();
             onView(withText(task)).check(doesNotExist());
             chooseDate(today, scheduled);
@@ -241,7 +293,7 @@ public class TodayWorkflowTest {
         String dueDate = "Due Date: " + today.format(dateFormat);
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
-            openTaskForm(task);
+            startTaskDraft(task);
             chooseTaskDue(null, today, today.minusDays(1));
             addTask();
             onView(withText("Due Date cannot be before Start Date")).inRoot(isDialog())
@@ -256,11 +308,11 @@ public class TodayWorkflowTest {
             onView(inTask(task, "Due today")).check(doesNotExist());
 
             onView(inTask(task, "Edit dates")).perform(scrollTo(), click());
-            pickEditorDate("Start Date: " + today.format(dateFormat), today.plusDays(1));
+            pickTaskEditDate("Start Date: " + today.format(dateFormat), today.plusDays(1));
             saveTask();
             onView(withText("Due Date cannot be before Start Date")).inRoot(isDialog())
                     .perform(scrollTo()).check(matches(isDisplayed()));
-            pickEditorDate("Start Date: " + today.plusDays(1).format(dateFormat), today);
+            pickTaskEditDate("Start Date: " + today.plusDays(1).format(dateFormat), today);
             onView(withText("Clear Due Date")).inRoot(isDialog()).perform(scrollTo(), click());
             saveTask();
             assertTaskText(task, "Completed", "Completion Date: " + today.format(dateFormat));
@@ -283,7 +335,7 @@ public class TodayWorkflowTest {
         String completionDate = "Completion Date: " + saturday.format(dateFormat);
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
-            openTaskForm(task);
+            startTaskDraft(task);
             chooseTaskStart(LocalDate.now(), wednesday);
             chooseTaskDue(null, wednesday, thursday);
             addTask();
@@ -291,7 +343,7 @@ public class TodayWorkflowTest {
             onView(inTask(task, "Mark complete")).perform(scrollTo(), click());
             assertTaskText(task, "Completed Late", initialDueDate);
             onView(inTask(task, "Edit dates")).perform(scrollTo(), click());
-            pickEditorDate("Completion Date: " + LocalDate.now().format(dateFormat), saturday);
+            pickTaskEditDate("Completion Date: " + LocalDate.now().format(dateFormat), saturday);
             saveTask();
 
             chooseDate(LocalDate.now(), wednesday);
@@ -310,7 +362,7 @@ public class TodayWorkflowTest {
 
             chooseDate(sunday, saturday);
             onView(inTask(task, "Edit dates")).perform(scrollTo(), click());
-            pickEditorDate(initialDueDate, sunday);
+            pickTaskEditDate(initialDueDate, sunday);
             saveTask();
             assertTaskText(task, "Completed", completionDate);
             chooseDate(saturday, friday);
@@ -337,7 +389,7 @@ public class TodayWorkflowTest {
         String completionDate = "Completion Date: " + today.format(dateFormat);
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
-            openTaskForm(task);
+            startTaskDraft(task);
             chooseTaskDue(null, today, due);
             addTask();
             chooseDate(today, due);
@@ -359,17 +411,6 @@ public class TodayWorkflowTest {
 
     private void saveTask() {
         onView(withText("Save")).inRoot(isDialog()).perform(click());
-    }
-
-    private void pickEditorDate(String button, LocalDate date) {
-        onView(withText(button)).inRoot(isDialog()).perform(scrollTo(), click());
-        confirmDate(date);
-    }
-
-    private void confirmDate(LocalDate date) {
-        onView(isAssignableFrom(DatePicker.class)).inRoot(isDialog())
-                .perform(setDate(date.getYear(), date.getMonthValue(), date.getDayOfMonth()));
-        onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click());
     }
 
     private void assertTaskText(String title, String status, String taskDate) {

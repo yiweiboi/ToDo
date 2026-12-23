@@ -7,7 +7,6 @@ import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
-import static androidx.test.espresso.contrib.PickerActions.setDate;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
@@ -16,14 +15,14 @@ import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.CalendarActions.chooseDate;
+import static com.yiweiboi.todo.CalendarActions.pickTaskEditDate;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
 import static com.yiweiboi.todo.TaskFormActions.addTask;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskDue;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskStart;
-import static com.yiweiboi.todo.TaskFormActions.openTaskForm;
+import static com.yiweiboi.todo.TaskFormActions.startTaskDraft;
 import static org.hamcrest.Matchers.allOf;
 
-import android.widget.DatePicker;
 import android.widget.EditText;
 
 import androidx.test.core.app.ActivityScenario;
@@ -93,12 +92,12 @@ public class WeeklyEntryWorkflowTest {
         String completionDate = "Completion Date: " + saturday.format(dates);
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
-            openTaskForm(task);
+            startTaskDraft(task);
             chooseTaskStart(LocalDate.now(), wednesday);
             chooseTaskDue(null, wednesday, thursday);
             addTask();
             taskText(task, "Edit dates").perform(scrollTo(), click());
-            pickTaskDate("Set Completion Date", saturday);
+            pickTaskEditDate("Set Completion Date", saturday);
             onView(withText("Save")).inRoot(isDialog()).perform(click());
 
             chooseDate(LocalDate.now(), wednesday);
@@ -138,7 +137,7 @@ public class WeeklyEntryWorkflowTest {
             tap("Back");
             chooseDate(wednesday, saturday);
             taskText(task, "Edit dates").perform(scrollTo(), click());
-            pickTaskDate(dueDate, sunday);
+            pickTaskEditDate(dueDate, sunday);
             onView(withText("Save")).inRoot(isDialog()).perform(click());
 
             openWeek();
@@ -156,11 +155,6 @@ public class WeeklyEntryWorkflowTest {
         tap(action + " " + day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)));
     }
 
-    private void pickTaskDate(String control, LocalDate date) {
-        onView(withText(control)).inRoot(isDialog()).perform(scrollTo(), click());
-        confirmDate(date);
-    }
-
     private void assertTask(String title, String status, String dateMarker) {
         taskText(title, status).perform(scrollTo()).check(matches(isDisplayed()));
         taskText(title, dateMarker).perform(scrollTo()).check(matches(isDisplayed()));
@@ -169,12 +163,6 @@ public class WeeklyEntryWorkflowTest {
     private ViewInteraction taskText(String title, String text) {
         return onView(allOf(withText(text), isDescendantOfA(allOf(withId(R.id.task_row),
                 hasDescendant(withText(title))))));
-    }
-
-    private void confirmDate(LocalDate date) {
-        onView(isAssignableFrom(DatePicker.class)).inRoot(isDialog())
-                .perform(setDate(date.getYear(), date.getMonthValue(), date.getDayOfMonth()));
-        onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click());
     }
 
     private void openWeek() {

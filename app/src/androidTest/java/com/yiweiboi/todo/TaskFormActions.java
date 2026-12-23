@@ -18,7 +18,7 @@ import java.time.format.FormatStyle;
 final class TaskFormActions {
     private TaskFormActions() {}
 
-    static void openTaskForm(String title) {
+    static void startTaskDraft(String title) {
         onView(withText("Add")).perform(scrollTo(), click());
         onView(withId(R.id.task_title)).inRoot(isDialog())
                 .perform(replaceText(title), closeSoftKeyboard());

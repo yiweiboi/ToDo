@@ -8,6 +8,7 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.os.Bundle;
 import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.view.View;
@@ -48,13 +49,24 @@ final class MonthCalendar {
     private Button selectedButton;
 
     MonthCalendar(Context context, LocalDate initial, LocalDate today) {
+        this(context, initial, today, null);
+    }
+
+    MonthCalendar(Context context, LocalDate initial, LocalDate today, Bundle position) {
         this.context = context;
         this.today = today;
-        selection = initial;
-        month = YearMonth.from(initial);
+        selection = position == null ? initial : LocalDate.parse(position.getString("selection"));
+        month = position == null ? YearMonth.from(initial) : YearMonth.parse(position.getString("month"));
         locale = context.getResources().getConfiguration().getLocales().get(0);
         monthFormat = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "yMMMM"), locale);
         dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale);
+    }
+
+    Bundle savePosition() {
+        Bundle position = new Bundle();
+        position.putString("selection", selection.toString());
+        position.putString("month", month.toString());
+        return position;
     }
 
     void show(int title, Consumer<LocalDate> onConfirmed, Runnable onDismissed) {

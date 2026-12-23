@@ -3,10 +3,15 @@ package com.yiweiboi.todo;
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.action.ViewActions.scrollTo;
+import static androidx.test.espresso.contrib.PickerActions.setDate;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
+import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
 import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
+import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
+
+import android.widget.DatePicker;
 
 import androidx.test.espresso.ViewInteraction;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -30,6 +35,13 @@ final class CalendarActions {
         browseMonths(source, target);
         tapDate(target);
         onView(withText("Confirm")).inRoot(isDialog()).perform(click());
+    }
+
+    static void pickTaskEditDate(String field, LocalDate date) {
+        onView(withText(field)).inRoot(isDialog()).perform(scrollTo(), click());
+        onView(isAssignableFrom(DatePicker.class)).inRoot(isDialog())
+                .perform(setDate(date.getYear(), date.getMonthValue(), date.getDayOfMonth()));
+        onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click());
     }
 
     static void browseMonths(LocalDate source, LocalDate target) {

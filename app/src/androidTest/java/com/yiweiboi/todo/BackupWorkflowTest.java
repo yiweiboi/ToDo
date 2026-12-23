@@ -7,7 +7,6 @@ import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
-import static androidx.test.espresso.contrib.PickerActions.setDate;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.ViewMatchers.hasDescendant;
 import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
@@ -16,10 +15,11 @@ import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.CalendarActions.chooseDate;
+import static com.yiweiboi.todo.CalendarActions.pickTaskEditDate;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskDue;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskStart;
-import static com.yiweiboi.todo.TaskFormActions.openTaskForm;
+import static com.yiweiboi.todo.TaskFormActions.startTaskDraft;
 import static androidx.test.platform.app.InstrumentationRegistry.getInstrumentation;
 import static org.hamcrest.Matchers.allOf;
 import static org.junit.Assert.fail;
@@ -29,7 +29,6 @@ import android.content.Context;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
-import android.widget.DatePicker;
 import android.widget.EditText;
 
 import androidx.test.core.app.ActivityScenario;
@@ -73,10 +72,7 @@ public class BackupWorkflowTest {
             try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
                 addTask(task, start, due);
                 taskText(task, "Edit dates").perform(scrollTo(), click());
-                onView(withText("Set Completion Date")).inRoot(isDialog()).perform(scrollTo(), click());
-                onView(isAssignableFrom(DatePicker.class)).inRoot(isDialog()).perform(setDate(
-                        completion.getYear(), completion.getMonthValue(), completion.getDayOfMonth()));
-                onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click());
+                pickTaskEditDate("Set Completion Date", completion);
                 onView(withText("Save")).inRoot(isDialog()).perform(click());
                 addTask(unfinished, start, null);
                 chooseDate(LocalDate.now(), completion);
@@ -154,7 +150,7 @@ public class BackupWorkflowTest {
     }
 
     private void addTask(String title, LocalDate start, LocalDate due) {
-        openTaskForm(title);
+        startTaskDraft(title);
         chooseTaskStart(LocalDate.now(), start);
         if (due != null) {
             chooseTaskDue(null, start, due);
