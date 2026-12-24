@@ -230,16 +230,21 @@ public class TodayWorkflowTest {
             onView(withText("Start Date: " + fullTaskDate(firstDay))).inRoot(isDialog())
                     .check(matches(isDisplayed()));
 
+            openUnsetDate("Due Date");
             app.moveToState(Lifecycle.State.CREATED);
             TimeZone.setDefault(TimeZone.getTimeZone("GMT+12:00"));
             app.moveToState(Lifecycle.State.RESUMED);
+            assertDateUnavailable(firstDay, firstDay);
+            CalendarActions.selectDate(firstDay, nextDay);
             onView(withText("Start Date: " + fullTaskDate(nextDay))).inRoot(isDialog())
                     .check(matches(isDisplayed()));
+            onView(withText("Due Date: " + fullTaskDate(nextDay))).inRoot(isDialog())
+                    .perform(scrollTo()).check(matches(isDisplayed()));
             addTask();
 
             String date = nextDay.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM));
             assertTaskText(task, "Incomplete", "Start Date: " + date);
-            chooseDate(nextDay, firstDay);
+            onView(withContentDescription("Previous day")).perform(click());
             onView(withText(task)).check(doesNotExist());
         } finally {
             TimeZone.setDefault(original);

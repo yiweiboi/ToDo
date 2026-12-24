@@ -14,6 +14,7 @@ import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup.LayoutParams;
+import android.view.Window;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -29,6 +30,7 @@ import java.time.format.FormatStyle;
 import java.time.format.TextStyle;
 import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 final class MonthCalendar {
     private static final YearMonth FIRST_MONTH = YearMonth.of(1, 1);
@@ -38,7 +40,7 @@ final class MonthCalendar {
     private final DateTimeFormatter monthFormat;
     private final DateTimeFormatter dateFormat;
     private final Locale locale;
-    private final LocalDate earliest;
+    private final Supplier<LocalDate> earliestDate;
     private final boolean stopAtToday;
     private final LocalDate initialDate;
     private LocalDate today;
@@ -53,14 +55,14 @@ final class MonthCalendar {
     private Button selectedButton;
 
     MonthCalendar(Context context, LocalDate initial, LocalDate today) {
-        this(context, initial, today, null, null, false);
+        this(context, initial, today, null, () -> null, false);
     }
 
     MonthCalendar(Context context, LocalDate initial, LocalDate today, Bundle position,
-                  LocalDate earliest, boolean stopAtToday) {
+                  Supplier<LocalDate> earliestDate, boolean stopAtToday) {
         this.context = context;
         this.today = today;
-        this.earliest = earliest;
+        this.earliestDate = earliestDate;
         this.stopAtToday = stopAtToday;
         initialDate = initial;
         month = position == null ? YearMonth.from(initial) : YearMonth.parse(position.getString("month"));
@@ -121,8 +123,11 @@ final class MonthCalendar {
             builder.setNeutralButton(R.string.clear_date, (ignored, which) -> onCleared.run());
         }
         dialog = builder.create();
+        Window window = dialog.getWindow();
+        // Apply sheet attributes after the floating window installs its theme defaults.
+        window.getDecorView();
         Palette.placeSheet(dialog);
-        dialog.getWindow().setWindowAnimations(
+        window.setWindowAnimations(
                 ValueAnimator.areAnimatorsEnabled() ? R.style.MonthPickerAnimation : 0);
         dialog.setCanceledOnTouchOutside(true);
         dialog.setOnDismissListener(ignored -> onDismissed.run());
@@ -168,12 +173,13 @@ final class MonthCalendar {
         int leadingBlanks = first.getDayOfWeek().getValue() - 1;
         int monthLength = month.lengthOfMonth();
         int end = leadingBlanks + monthLength;
+        LocalDate earliest = earliestDate.get();
         for (int rowStart = 0; rowStart < end; rowStart += 7) {
             LinearLayout row = new LinearLayout(context);
             for (int column = 0; column < 7; column++) {
                 int dayOfMonth = rowStart + column - leadingBlanks + 1;
                 View cell = dayOfMonth >= 1 && dayOfMonth <= monthLength
-                        ? dateButton(month.atDay(dayOfMonth)) : new View(context);
+                        ? dateButton(month.atDay(dayOfMonth), earliest) : new View(context);
                 row.addView(cell, new LinearLayout.LayoutParams(0, dp(48), 1));
             }
             days.addView(row);
@@ -187,13 +193,13 @@ final class MonthCalendar {
         }
     }
 
-    private Button dateButton(LocalDate date) {
+    private Button dateButton(LocalDate date, LocalDate earliest) {
         Button button = new Button(context, null, android.R.attr.borderlessButtonStyle);
         button.setText(String.format(locale, "%d", date.getDayOfMonth()));
         button.setPadding(0, 0, 0, 0);
         button.setTag(date);
         setDateLabel(button, date, date.equals(today));
-        boolean available = isSelectable(date);
+        boolean available = isSelectable(date, earliest);
         button.setEnabled(available);
         button.setAlpha(available ? 1f : 0.38f);
         boolean isSelected = available && date.equals(initialDate);
@@ -208,15 +214,12 @@ final class MonthCalendar {
         return button;
     }
 
-    private boolean isSelectable(LocalDate date) {
+    private boolean isSelectable(LocalDate date, LocalDate earliest) {
         return (earliest == null || !date.isBefore(earliest))
                 && (!stopAtToday || !date.isAfter(today));
     }
 
     private void setDateLabel(Button button, LocalDate date, boolean isToday) {
-        if (button == null) {
-            return;
-        }
         String description = dateFormat.format(date);
         int paintFlags = button.getPaintFlags();
         button.setContentDescription(isToday ? context.getString(R.string.calendar_today, description)

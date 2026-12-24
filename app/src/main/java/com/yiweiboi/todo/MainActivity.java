@@ -58,6 +58,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.function.Function;
 
 public final class MainActivity extends Activity {
@@ -1189,9 +1190,10 @@ public final class MainActivity extends Activity {
                 error.setVisibility(View.GONE);
             };
             activePicker = caption;
-            LocalDate earliest = caption == R.string.choose_start_date ? null : effectiveStartDate();
+            Supplier<LocalDate> earliestDate = caption == R.string.choose_start_date
+                    ? () -> null : this::effectiveStartDate;
             dateCalendar = new MonthCalendar(MainActivity.this, initial, LocalDate.now(), position,
-                    earliest, caption == R.string.choose_completion_date);
+                    earliestDate, caption == R.string.choose_completion_date);
             dateCalendar.show(caption, selectDate, () -> {
                 activePicker = 0;
                 dateCalendar = null;
