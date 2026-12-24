@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -26,8 +27,6 @@ import java.util.Set;
 final class TodoBackup {
     private static final String FORMAT = "todo-backup-1";
     private static final String COMPLETION_ORDER = "completion_order";
-    // Leave headroom for future completions even when importing hand-edited backups.
-    private static final long MAX_IMPORTED_COMPLETION_ORDER = Long.MAX_VALUE / 2;
     // These names are part of the v1 file format as well as the current SQLite schema.
     private static final List<Section> SECTIONS = Arrays.asList(
             new Section("tasks", Arrays.asList("id", "title", "start_date", "due_date", "completion_date",
@@ -101,6 +100,7 @@ final class TodoBackup {
                         new InputStreamReader(input, StandardCharsets.UTF_8.newDecoder()))) {
                     readBackup(db, reader);
                 }
+                rebaseLargeCompletionOrders(db);
                 db.setTransactionSuccessful();
                 return true;
             } catch (IllegalStateException | DateTimeParseException | NumberFormatException e) {
@@ -108,6 +108,29 @@ final class TodoBackup {
             } finally {
                 db.endTransaction();
             }
+        }
+    }
+
+    private static void rebaseLargeCompletionOrders(SQLiteDatabase db) {
+        // A hand-edited backup may leave too little room to allocate new orders.
+        try (Cursor rows = db.rawQuery(
+                "SELECT MAX(completion_order) FROM tasks", null)) {
+            if (!rows.moveToFirst() || rows.getLong(0) <= Long.MAX_VALUE / 2) {
+                return;
+            }
+        }
+        List<Long> orderedIds = new ArrayList<>();
+        try (Cursor rows = db.rawQuery("""
+                SELECT id FROM tasks WHERE completion_order IS NOT NULL
+                ORDER BY completion_order, id
+                """, null)) {
+            while (rows.moveToNext()) {
+                orderedIds.add(rows.getLong(0));
+            }
+        }
+        long order = 0;
+        for (long id : orderedIds) {
+            db.execSQL("UPDATE tasks SET completion_order = ? WHERE id = ?", new Object[]{++order, id});
         }
     }
 
@@ -167,7 +190,7 @@ final class TodoBackup {
                             throw new IOException("Expected a completion order");
                         }
                         long order = Long.parseLong(reader.nextString());
-                        if (order <= 0 || order > MAX_IMPORTED_COMPLETION_ORDER) {
+                        if (order <= 0) {
                             throw new IOException("Invalid completion order");
                         }
                         row.put(column, order);

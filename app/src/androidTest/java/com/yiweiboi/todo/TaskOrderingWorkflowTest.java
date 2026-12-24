@@ -154,6 +154,25 @@ public class TaskOrderingWorkflowTest {
                 toggle("Legacy higher ID");
                 assertOrder("Legacy higher ID", "Legacy lower ID");
             }
+
+            Files.write(exported, String.format("""
+                    {"format":"todo-backup-1","tasks":[
+                      {"id":2,"title":"Higher ID","start_date":"%1$s","due_date":null,
+                       "completion_date":"%1$s","completion_order":9223372036854775806},
+                      {"id":1,"title":"Lower ID","start_date":"%1$s","due_date":null,
+                       "completion_date":"%1$s","completion_order":9223372036854775807}
+                    ],"daily_entries":[],"weekly_entries":[]}
+                    """, today).getBytes(StandardCharsets.UTF_8));
+            assertTrue(context.deleteDatabase("todo.db"));
+            assertTrue(TodoBackup.restoreFrom(context, Uri.fromFile(exported.toFile())));
+            try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+                assertOrder("Lower ID", "Higher ID");
+                toggle("Higher ID");
+                toggle("Higher ID");
+                toggle("Lower ID");
+                toggle("Lower ID");
+                assertOrder("Lower ID", "Higher ID");
+            }
         } finally {
             context.deleteDatabase("todo.db");
             if (Files.exists(original)) {
