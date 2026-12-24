@@ -7,6 +7,7 @@ import static androidx.test.espresso.assertion.PositionAssertions.isAbove;
 import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.ViewMatchers.isChecked;
+import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static androidx.test.platform.app.InstrumentationRegistry.getInstrumentation;
 import static com.yiweiboi.todo.CalendarActions.chooseDate;
@@ -22,6 +23,7 @@ import static com.yiweiboi.todo.TaskFormActions.saveTaskEdit;
 import static com.yiweiboi.todo.TaskFormActions.startTaskDraft;
 import static com.yiweiboi.todo.TaskFormActions.tapOutsideCapture;
 import static com.yiweiboi.todo.TaskFormActions.taskCheck;
+import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertTrue;
 
@@ -106,7 +108,7 @@ public class TaskOrderingWorkflowTest {
             assertOrder(unfinished, latest, moved, earlier);
             onView(inTask(latest, "Completed")).check(doesNotExist());
 
-            onView(withText("Back")).perform(scrollTo(), click());
+            onView(allOf(withContentDescription("Back"), withText("←"))).perform(scrollTo(), click());
             setCompletion(moved, saturday, sunday);
             openDestination("Weekly Entry");
             assertOrder(unfinished, moved, latest, earlier);

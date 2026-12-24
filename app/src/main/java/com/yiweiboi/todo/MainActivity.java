@@ -14,6 +14,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.res.ColorStateList;
 import android.database.sqlite.SQLiteException;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.Typeface;
@@ -92,6 +93,7 @@ public final class MainActivity extends Activity {
     private ImageButton addTaskButton;
     private LinearLayout page;
     private DrawerLayout drawer;
+    private NavigationTransition navigation;
     private Runnable collapseAppearance;
     private LinearLayout dailyHeader;
     private TextView dayTitle;
@@ -188,7 +190,10 @@ public final class MainActivity extends Activity {
         setContentView(root);
         if (retained instanceof DailyViewState dailyView) {
             taskSelection = dailyView.taskSelection();
-            OneShotPreDrawListener.add(scroll, () -> scroll.scrollTo(0, dailyView.scrollY()));
+            OneShotPreDrawListener.add(scroll, () -> {
+                scroll.scrollTo(0, dailyView.scrollY());
+                navigation.play(dailyView.outgoing(), true);
+            });
         }
         if (state != null && state.getString(WEEK_START) != null) {
             LocalDate monday = LocalDate.parse(state.getString(WEEK_START));
@@ -414,23 +419,27 @@ public final class MainActivity extends Activity {
     }
 
     private void stepDay(int delta) {
-        selectDay(currentDay(LocalDate.now()).plusDays(delta));
+        LocalDate day = currentDay(LocalDate.now()).plusDays(delta);
+        navigation.navigate(delta > 0, () -> selectDay(day));
     }
 
     private void addDrawer(FrameLayout root, LinearLayout screen) {
         drawer = new DrawerLayout(this);
         root.addView(drawer);
-        drawer.addView(screen, new DrawerLayout.LayoutParams(
-                DrawerLayout.LayoutParams.MATCH_PARENT, DrawerLayout.LayoutParams.MATCH_PARENT));
+        navigation = new NavigationTransition(screen);
+        drawer.addView(navigation, new DrawerLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
 
         LinearLayout destinations = new LinearLayout(this);
         destinations.setOrientation(LinearLayout.VERTICAL);
         destinations.setPadding(dp(16), dp(12), dp(16), dp(12));
-        addDestination(destinations, R.string.today, () -> selectDay(null));
+        addDestination(destinations, R.string.today,
+                () -> navigation.navigate(true, () -> selectDay(null)));
         addDestination(destinations, R.string.choose_date, this::chooseDate);
-        addDestination(destinations, R.string.weekly_entry, this::showWeeklyEntry);
+        addDestination(destinations, R.string.weekly_entry,
+                () -> navigation.navigate(true, this::showWeeklyEntry));
         collapseAppearance = addAppearance(destinations);
-        addDestination(destinations, R.string.backup, this::showBackup);
+        addDestination(destinations, R.string.backup,
+                () -> navigation.navigate(true, this::showBackup));
 
         ScrollView panel = new ScrollView(this);
         panel.setBackgroundColor(paletteColor(R.attr.paletteSurface));
@@ -492,7 +501,8 @@ public final class MainActivity extends Activity {
         drawer.closeDrawer(Gravity.LEFT, false);
         if (palette != choice) {
             palette = choice;
-            dailyViewBeforePaletteChange = new DailyViewState(scroll.getScrollY(), taskSelection);
+            dailyViewBeforePaletteChange = new DailyViewState(
+                    scroll.getScrollY(), taskSelection, navigation.capture());
             recreate();
         }
     }
@@ -530,7 +540,7 @@ public final class MainActivity extends Activity {
         backupOpen = true;
         setDailyNavigation(false);
         page.removeAllViews();
-        addSpaced(page, button(R.string.back, view -> closeBackup()), 0);
+        page.addView(headerButton("←", R.string.back, view -> closeBackup()));
         TextView heading = label(getString(R.string.backup), 26, R.attr.paletteInk, true);
         if (Build.VERSION.SDK_INT >= 28) {
             heading.setAccessibilityHeading(true);
@@ -542,8 +552,10 @@ public final class MainActivity extends Activity {
     }
 
     private void closeBackup() {
-        backupOpen = false;
-        returnToDay();
+        navigation.navigate(false, () -> {
+            backupOpen = false;
+            returnToDay();
+        });
     }
 
     private void chooseBackupFile(int request) {
@@ -843,7 +855,7 @@ public final class MainActivity extends Activity {
         setDailyNavigation(false);
         weeklyHeaderScroll.setVisibility(View.VISIBLE);
         weeklyHeaderScroll.scrollTo(0, 0);
-        weeklyHeader.addView(button(R.string.back, view -> closeWeeklyEntry()));
+        weeklyHeader.addView(headerButton("←", R.string.back, view -> closeWeeklyEntry()));
         TextView heading = label(getString(R.string.weekly_entry), 26, R.attr.paletteInk, true);
         if (Build.VERSION.SDK_INT >= 28) {
             heading.setAccessibilityHeading(true);
@@ -949,14 +961,16 @@ public final class MainActivity extends Activity {
     private void closeWeeklyEntry() {
         getSystemService(InputMethodManager.class)
                 .hideSoftInputFromWindow(weeklyHeader.getWindowToken(), 0);
-        weekStart = null;
-        reviewDay = null;
-        selectedReviewDate = null;
-        weekStrip.removeAllViews();
-        weekStrip.setVisibility(View.GONE);
-        weeklyHeader.removeAllViews();
-        weeklyHeaderScroll.setVisibility(View.GONE);
-        returnToDay();
+        navigation.navigate(false, () -> {
+            weekStart = null;
+            reviewDay = null;
+            selectedReviewDate = null;
+            weekStrip.removeAllViews();
+            weekStrip.setVisibility(View.GONE);
+            weeklyHeader.removeAllViews();
+            weeklyHeaderScroll.setVisibility(View.GONE);
+            returnToDay();
+        });
     }
 
     private void returnToDay() {
@@ -1124,7 +1138,7 @@ public final class MainActivity extends Activity {
 
     private record TaskSelection(LocalDate day, Set<Long> ids) {}
 
-    private record DailyViewState(int scrollY, TaskSelection taskSelection) {}
+    private record DailyViewState(int scrollY, TaskSelection taskSelection, Bitmap outgoing) {}
 
     private void exitTaskSelection() {
         taskSelection = null;
@@ -1155,7 +1169,13 @@ public final class MainActivity extends Activity {
         // Keep the source day pinned while the calendar is open across a date change.
         selectedDay = source;
         dateCalendar = new MonthCalendar(this, source, today);
-        dateCalendar.show(R.string.choose_date, this::selectDay, () -> {
+        dateCalendar.show(R.string.choose_date, day -> {
+            if (day.equals(source)) {
+                selectDay(day);
+            } else {
+                navigation.navigate(day.isAfter(source), () -> selectDay(day));
+            }
+        }, () -> {
             dateCalendar = null;
             if (source.equals(selectedDay) && source.equals(LocalDate.now())) {
                 selectedDay = null;

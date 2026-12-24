@@ -148,14 +148,14 @@ public class NavigationWorkflowTest {
             openDestination("Weekly Entry");
             onView(withText(format(LocalDate.of(2023, 12, 25)) + " – " + format(sunday)))
                     .check(matches(isDisplayed()));
-            onView(withText("Back")).perform(click());
+            onView(allOf(withContentDescription("Back"), withText("←"))).perform(click());
             assertDay(relativeTitle, sunday);
 
             openDestination("Backup");
             app.recreate();
             onView(withText("Export backup")).check(matches(isDisplayed()));
             onView(withText("Restore backup")).check(matches(isDisplayed()));
-            onView(withText("Back")).perform(click());
+            onView(allOf(withContentDescription("Back"), withText("←"))).perform(click());
             assertDay(relativeTitle, sunday);
 
             openDestination("Today");
@@ -174,7 +174,7 @@ public class NavigationWorkflowTest {
                 openDestination(destination);
 
                 TimeZone.setDefault(TimeZone.getTimeZone("GMT+12:00"));
-                onView(withText("Back")).perform(click());
+                onView(allOf(withContentDescription("Back"), withText("←"))).perform(click());
                 assertDay("Yesterday", source);
             }
         } finally {

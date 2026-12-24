@@ -61,7 +61,7 @@ public class AppearanceWorkflowTest {
             changePalette(BLUE, PINE, yesterday);
 
             openDestination("Weekly Entry");
-            onView(withText("Back")).perform(click());
+            onView(allOf(withContentDescription("Back"), withText("←"))).perform(click());
             changePalette(PINE, INK, yesterday);
 
             openDestination("Choose Date");
