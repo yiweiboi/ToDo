@@ -23,13 +23,13 @@ import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.CalendarActions.chooseDate;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
 import static com.yiweiboi.todo.NavigationActions.withReviewDate;
-import static com.yiweiboi.todo.TaskFormActions.addTask;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskCompletion;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskDue;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskStart;
 import static com.yiweiboi.todo.TaskFormActions.openTaskEditor;
 import static com.yiweiboi.todo.TaskFormActions.saveTaskEdit;
 import static com.yiweiboi.todo.TaskFormActions.startTaskDraft;
+import static com.yiweiboi.todo.TaskFormActions.tapOutsideCapture;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.not;
 
@@ -124,7 +124,7 @@ public class WeeklyEntryWorkflowTest {
             startTaskDraft(task);
             chooseTaskStart(LocalDate.now(), wednesday);
             chooseTaskDue(null, wednesday, thursday);
-            addTask();
+            tapOutsideCapture();
             openTaskEditor(task);
             chooseTaskCompletion(null, saturday);
             saveTaskEdit();

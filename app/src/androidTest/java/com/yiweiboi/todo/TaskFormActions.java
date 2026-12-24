@@ -68,8 +68,8 @@ final class TaskFormActions {
         onView(withText(field + ": " + value)).inRoot(isDialog()).perform(scrollTo(), click());
     }
 
-    static void addTask() {
-        onView(withContentDescription("Close task capture")).inRoot(isDialog()).perform(click());
+    static void tapOutsideCapture() {
+        onView(withContentDescription("Save and close task capture")).inRoot(isDialog()).perform(click());
     }
 
     static void saveTaskEdit() {

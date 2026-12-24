@@ -13,8 +13,8 @@ import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
 import static com.yiweiboi.todo.NavigationActions.openDrawer;
-import static com.yiweiboi.todo.TaskFormActions.addTask;
 import static com.yiweiboi.todo.TaskFormActions.startTaskDraft;
+import static com.yiweiboi.todo.TaskFormActions.tapOutsideCapture;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.not;
 
@@ -82,10 +82,10 @@ public class AppearanceWorkflowTest {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             for (int index = 1; index <= 4; index++) {
                 startTaskDraft("Task " + index + " " + suffix);
-                addTask();
+                tapOutsideCapture();
             }
             startTaskDraft(task);
-            addTask();
+            tapOutsideCapture();
             onView(withText(task)).perform(scrollTo(), longClick());
             onView(withText("1 selected")).perform(scrollTo()).check(matches(isDisplayed()));
             onView(withText("Daily Entry")).perform(scrollTo()).check(matches(isDisplayed()));

@@ -1,4 +1,4 @@
 <resources>
     <string name="save_task">保存待办</string>
-    <string name="close_task_capture">关闭待办录入</string>
+    <string name="close_task_capture">保存并关闭待办录入</string>
 </resources>

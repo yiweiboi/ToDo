@@ -1,5 +1,6 @@
 package com.yiweiboi.todo;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
@@ -75,6 +76,7 @@ public final class MainActivity extends Activity {
     private static final int RESTORE_BACKUP = 2;
     private static final int ADD_BUTTON_SIZE = 56;
     private static final int ADD_BUTTON_MARGIN = 16;
+    private static final int CAPTURE_OUTSIDE_MIN_HEIGHT = 32;
 
     private TodoStore store;
     private ScrollView scroll;
@@ -1057,7 +1059,18 @@ public final class MainActivity extends Activity {
             dialog.setTitle(editing ? R.string.edit_task : R.string.add_task);
             dialog.setCanceledOnTouchOutside(false);
             taskForm = this;
-            dialog.setOnDismissListener(ignored -> taskForm = null);
+            Window backgroundWindow = MainActivity.this.getWindow();
+            int backgroundInputMode = backgroundWindow.getAttributes().softInputMode;
+            if (!editing) {
+                // Keep the activity's viewport fixed while the capture window owns the keyboard.
+                backgroundWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+            }
+            dialog.setOnDismissListener(ignored -> {
+                taskForm = null;
+                if (!editing) {
+                    backgroundWindow.setSoftInputMode(backgroundInputMode);
+                }
+            });
 
             LinearLayout form = new LinearLayout(MainActivity.this);
             form.setOrientation(LinearLayout.VERTICAL);
@@ -1077,8 +1090,10 @@ public final class MainActivity extends Activity {
             title.setHint(R.string.task_title);
             title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
             title.setSingleLine(true);
-            title.setTextSize(19);
-            title.setMinHeight(dp(48));
+            if (!editing) {
+                title.setTextSize(19);
+                title.setMinHeight(dp(48));
+            }
             if (initialTitle != null) {
                 title.setText(initialTitle);
                 title.setSelection(title.length());
@@ -1119,14 +1134,26 @@ public final class MainActivity extends Activity {
                 actions.addView(button(R.string.done, view -> submitEdit()));
             }
 
-            ScrollView contents = new ScrollView(MainActivity.this);
+            ScrollView contents = editing ? new ScrollView(MainActivity.this)
+                    : new ScrollView(MainActivity.this) {
+                        @Override
+                        protected void onMeasure(int widthSpec, int heightSpec) {
+                            if (MeasureSpec.getMode(heightSpec) == MeasureSpec.AT_MOST) {
+                                // A weighted sibling does not reserve height during the first pass.
+                                int available = MeasureSpec.getSize(heightSpec);
+                                int limit = Math.max(0, available - dp(CAPTURE_OUTSIDE_MIN_HEIGHT));
+                                heightSpec = MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST);
+                            }
+                            super.onMeasure(widthSpec, heightSpec);
+                        }
+                    };
             contents.addView(input);
             if (!editing) {
                 View outside = new View(MainActivity.this);
                 outside.setContentDescription(getString(R.string.close_task_capture));
                 outside.setOnClickListener(view -> submitCapture(true));
                 form.addView(outside, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, dp(32), 1));
+                        LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
                 contents.setBackground(Palette.sheetSurface(MainActivity.this));
             }
             form.addView(contents, new LinearLayout.LayoutParams(
@@ -1141,7 +1168,8 @@ public final class MainActivity extends Activity {
                         LinearLayout.LayoutParams.MATCH_PARENT);
                 window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
                 window.setDimAmount(0.36f);
-                window.setWindowAnimations(R.style.MonthPickerAnimation);
+                window.setWindowAnimations(
+                        ValueAnimator.areAnimatorsEnabled() ? R.style.MonthPickerAnimation : 0);
             }
             title.requestFocus();
             int keyboard = draft != null ? WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED
@@ -1164,10 +1192,8 @@ public final class MainActivity extends Activity {
         private void submitEdit() {
             String enteredTitle = title.getText().toString();
             String newTitle = enteredTitle.equals(originalTitle) ? null : enteredTitle.trim();
-            if (newTitle != null && newTitle.codePoints().allMatch(
-                    c -> Character.isWhitespace(c) || Character.isSpaceChar(c))) {
-                title.requestFocus();
-                title.setError(getString(R.string.title_required));
+            if (newTitle != null && isBlankTitle(newTitle)) {
+                showTitleError();
                 return;
             }
             if (save(newTitle)) {
@@ -1178,13 +1204,11 @@ public final class MainActivity extends Activity {
 
         private void submitCapture(boolean closeSheet) {
             String enteredTitle = title.getText().toString();
-            if (enteredTitle.codePoints().allMatch(
-                    c -> Character.isWhitespace(c) || Character.isSpaceChar(c))) {
+            if (isBlankTitle(enteredTitle)) {
                 if (closeSheet) {
                     dialog.dismiss();
                 } else {
-                    title.requestFocus();
-                    title.setError(getString(R.string.title_required));
+                    showTitleError();
                 }
                 return;
             }
@@ -1204,6 +1228,16 @@ public final class MainActivity extends Activity {
                 title.requestFocus();
             }
             showDay();
+        }
+
+        private boolean isBlankTitle(String value) {
+            return value.codePoints().allMatch(
+                    c -> Character.isWhitespace(c) || Character.isSpaceChar(c));
+        }
+
+        private void showTitleError() {
+            title.requestFocus();
+            title.setError(getString(R.string.title_required));
         }
 
         Bundle saveDraft() {
@@ -1308,7 +1342,8 @@ public final class MainActivity extends Activity {
             }
             updateStartDate();
             error.setVisibility(View.VISIBLE);
-            error.requestRectangleOnScreen(new Rect(0, 0, error.getWidth(), error.getHeight()), true);
+            OneShotPreDrawListener.add(error, () -> error.requestRectangleOnScreen(
+                    new Rect(0, 0, error.getWidth(), error.getHeight()), true));
             return false;
         }
     }
@@ -1369,8 +1404,13 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false);
             root.setOnApplyWindowInsetsListener((view, insets) -> {
-                var safe = insets.getInsets(WindowInsets.Type.systemBars()
-                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                int types = WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout();
+                int adjustment = window.getAttributes().softInputMode
+                        & WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST;
+                if (adjustment != WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING) {
+                    types |= WindowInsets.Type.ime();
+                }
+                var safe = insets.getInsets(types);
                 view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
                 return insets;
             });

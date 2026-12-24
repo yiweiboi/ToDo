@@ -19,7 +19,6 @@ import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.CalendarActions.chooseDate;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
 import static com.yiweiboi.todo.NavigationActions.withReviewDate;
-import static com.yiweiboi.todo.TaskFormActions.addTask;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskCompletion;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskDue;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskStart;
@@ -30,6 +29,7 @@ import static com.yiweiboi.todo.TaskFormActions.openTaskOptions;
 import static com.yiweiboi.todo.TaskFormActions.replaceTaskTitle;
 import static com.yiweiboi.todo.TaskFormActions.saveTaskEdit;
 import static com.yiweiboi.todo.TaskFormActions.startTaskDraft;
+import static com.yiweiboi.todo.TaskFormActions.tapOutsideCapture;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertEquals;
@@ -67,7 +67,7 @@ public class TodayWorkflowTest {
             startTaskDraft(task);
             chooseTaskStart(today, scheduled);
             chooseTaskDue(null, scheduled, scheduled);
-            addTask();
+            tapOutsideCapture();
 
             onView(withText(task)).check(doesNotExist());
             chooseDate(today, scheduled);
@@ -110,7 +110,7 @@ public class TodayWorkflowTest {
             onView(withText(dueValue)).inRoot(isDialog()).perform(scrollTo(), click());
             onView(withText("Clear")).inRoot(isDialog()).perform(click());
             onView(withText("Due Date: Not set")).inRoot(isDialog()).check(matches(isDisplayed()));
-            addTask();
+            tapOutsideCapture();
             assertTaskText(task, "Incomplete", "Start Date: " + today.format(
                     DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)));
             onView(inTask(task, dueOnTask)).check(doesNotExist());
@@ -161,7 +161,7 @@ public class TodayWorkflowTest {
             onView(withText(date)).check(matches(isDisplayed()));
             assertTaskText(earlierTask, "Incomplete", "Start Date: " + yesterdayDate);
             startTaskDraft(task);
-            addTask();
+            tapOutsideCapture();
             assertTaskText(task, "Incomplete", "Start Date: " + date);
 
             onView(inTask(task, "Mark complete")).perform(scrollTo(), click());
@@ -198,10 +198,10 @@ public class TodayWorkflowTest {
             String scheduled = "Scheduled " + UUID.randomUUID();
 
             startTaskDraft(carried);
-            addTask();
+            tapOutsideCapture();
             startTaskDraft(scheduled);
             chooseTaskStart(firstDay, nextDay);
-            addTask();
+            tapOutsideCapture();
             assertTaskText(carried, "Incomplete", "Start Date: " + firstDay.format(dateFormat));
             onView(withText(scheduled)).check(doesNotExist());
 
@@ -239,7 +239,7 @@ public class TodayWorkflowTest {
                     .check(matches(isDisplayed()));
             onView(withText("Due Date: " + fullTaskDate(nextDay))).inRoot(isDialog())
                     .perform(scrollTo()).check(matches(isDisplayed()));
-            addTask();
+            tapOutsideCapture();
 
             String date = nextDay.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM));
             assertTaskText(task, "Incomplete", "Start Date: " + date);
@@ -262,7 +262,7 @@ public class TodayWorkflowTest {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             startTaskDraft(task);
             chooseTaskStart(today, start);
-            addTask();
+            tapOutsideCapture();
             assertTaskText(task, "Incomplete", "Start Date: " + start.format(dateFormat));
 
             openTaskEditor(task);
@@ -311,7 +311,7 @@ public class TodayWorkflowTest {
             openUnsetDate("Due Date");
             assertDateUnavailable(today, today.minusDays(1));
             CalendarActions.selectDate(today.minusDays(1), today);
-            addTask();
+            tapOutsideCapture();
             assertTaskText(task, "Incomplete", dueDate);
             onView(inTask(task, "Due today")).perform(scrollTo()).check(matches(isDisplayed()));
 
@@ -350,7 +350,7 @@ public class TodayWorkflowTest {
             startTaskDraft(task);
             chooseTaskStart(LocalDate.now(), wednesday);
             chooseTaskDue(null, wednesday, thursday);
-            addTask();
+            tapOutsideCapture();
             assertTaskText(task, "Overdue", initialDueDate);
             onView(inTask(task, "Mark complete")).perform(scrollTo(), click());
             assertTaskText(task, "Completed Late", initialDueDate);
@@ -403,7 +403,7 @@ public class TodayWorkflowTest {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             startTaskDraft(task);
             chooseTaskDue(null, today, due);
-            addTask();
+            tapOutsideCapture();
             chooseDate(today, due);
             assertTaskText(task, "Incomplete", dueDate);
             onView(inTask(task, "Due today")).perform(scrollTo()).check(matches(isDisplayed()));
@@ -432,7 +432,7 @@ public class TodayWorkflowTest {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             startTaskDraft(task);
             chooseTaskStart(today, yesterday);
-            addTask();
+            tapOutsideCapture();
             assertTaskText(task, "Incomplete", "Start Date: " + date);
 
             openTaskEditor(task);
@@ -461,7 +461,7 @@ public class TodayWorkflowTest {
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             startTaskDraft(task);
-            addTask();
+            tapOutsideCapture();
             onView(inTask(task, "Mark complete")).perform(scrollTo(), click());
 
             openTaskEditor(task);
@@ -489,7 +489,7 @@ public class TodayWorkflowTest {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             startTaskDraft(task);
             chooseTaskStart(today, yesterday);
-            addTask();
+            tapOutsideCapture();
 
             openTaskOptions(task);
             onView(withText("Edit")).check(matches(isDisplayed()));
@@ -522,7 +522,7 @@ public class TodayWorkflowTest {
             for (String task : new String[]{keep, second, first}) {
                 startTaskDraft(task);
                 chooseTaskStart(today, yesterday);
-                addTask();
+                tapOutsideCapture();
             }
 
             AtomicInteger entryPosition = new AtomicInteger();

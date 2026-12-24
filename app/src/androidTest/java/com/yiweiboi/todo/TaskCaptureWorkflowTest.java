@@ -11,12 +11,12 @@ import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
-import static com.yiweiboi.todo.TaskFormActions.addTask;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskDue;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskStart;
 import static com.yiweiboi.todo.TaskFormActions.clearTaskDate;
 import static com.yiweiboi.todo.TaskFormActions.fullTaskDate;
 import static com.yiweiboi.todo.TaskFormActions.replaceTaskTitle;
+import static com.yiweiboi.todo.TaskFormActions.tapOutsideCapture;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -46,7 +46,7 @@ public class TaskCaptureWorkflowTest {
             replaceTaskTitle(second);
             saveAndContinue();
             assertFreshDraft(today);
-            addTask();
+            tapOutsideCapture();
 
             assertSaved(first);
             assertSaved(second);
@@ -59,12 +59,12 @@ public class TaskCaptureWorkflowTest {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             openCapture();
             replaceTaskTitle("   ");
-            addTask();
+            tapOutsideCapture();
             assertCaptureClosed();
 
             openCapture();
             replaceTaskTitle(task);
-            addTask();
+            tapOutsideCapture();
             assertCaptureClosed();
             app.recreate();
             assertSaved(task);
@@ -85,11 +85,11 @@ public class TaskCaptureWorkflowTest {
 
             saveAndContinue();
             assertInvalidDraft(task);
-            addTask();
+            tapOutsideCapture();
             assertInvalidDraft(task);
 
             clearTaskDate("Due Date", today.minusDays(1));
-            addTask();
+            tapOutsideCapture();
             assertCaptureClosed();
             assertSaved(task);
         }

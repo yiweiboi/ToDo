@@ -169,7 +169,7 @@ public class BackupWorkflowTest {
         if (due != null) {
             chooseTaskDue(null, start, due);
         }
-        TaskFormActions.addTask();
+        TaskFormActions.tapOutsideCapture();
     }
 
     private void assertTaskText(String title, String text) {
