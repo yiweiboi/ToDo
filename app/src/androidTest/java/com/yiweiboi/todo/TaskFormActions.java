@@ -15,7 +15,11 @@ import static com.yiweiboi.todo.CalendarActions.calendarLocale;
 import static com.yiweiboi.todo.CalendarActions.selectDate;
 import static org.hamcrest.Matchers.allOf;
 
+import android.os.SystemClock;
 import android.view.View;
+
+import androidx.test.espresso.UiController;
+import androidx.test.espresso.ViewAction;
 
 import org.hamcrest.Matcher;
 
@@ -37,7 +41,7 @@ final class TaskFormActions {
     }
 
     static void openTaskEditor(String title) {
-        onView(withText(title)).perform(scrollTo(), click());
+        onView(inTask(title, title)).perform(scrollTo(), click());
     }
 
     static void chooseTaskStart(LocalDate current, LocalDate target) {
@@ -69,13 +73,48 @@ final class TaskFormActions {
         onView(withContentDescription("Save and close task capture")).inRoot(isDialog()).perform(click());
     }
 
-    static void saveTaskEdit() {
+    static void tapSaveAndReturn() {
         onView(withContentDescription("Save and return")).inRoot(isDialog()).perform(click());
     }
 
+    static void saveTaskEdit() {
+        ViewAction tap = click();
+        onView(withContentDescription("Save and return")).inRoot(isDialog()).perform(new ViewAction() {
+            @Override
+            public Matcher<View> getConstraints() {
+                return tap.getConstraints();
+            }
+
+            @Override
+            public String getDescription() {
+                return "Save the task and wait for its editor to close";
+            }
+
+            @Override
+            public void perform(UiController ui, View arrow) {
+                View editorWindow = arrow.getRootView();
+                tap.perform(ui, arrow);
+                long deadline = SystemClock.uptimeMillis() + 3000;
+                while (editorWindow.isAttachedToWindow() && SystemClock.uptimeMillis() < deadline) {
+                    ui.loopMainThreadForAtLeast(16);
+                }
+                if (editorWindow.isAttachedToWindow()) {
+                    throw new AssertionError("The task editor stayed open after saving");
+                }
+            }
+        });
+    }
+
     static Matcher<View> taskCheck(String title) {
-        return allOf(withId(R.id.task_check), isDescendantOfA(allOf(withId(R.id.task_row),
-                hasDescendant(withText(title)))));
+        return allOf(withId(R.id.task_check), inTaskRow(title));
+    }
+
+    static Matcher<View> inTask(String title, String text) {
+        return allOf(withText(text), inTaskRow(title));
+    }
+
+    private static Matcher<View> inTaskRow(String title) {
+        return isDescendantOfA(allOf(withId(R.id.task_row), hasDescendant(withText(title))));
     }
 
     static String fullTaskDate(LocalDate date) {

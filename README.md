@@ -2,7 +2,7 @@
 
 ToDo is an offline Android app for personal planning. It opens on the device’s current calendar day. Add a task from Today and choose a Start Date to schedule or backdate it. Set an optional Due Date to track a deadline. Unfinished tasks carry forward through Today and show as **Overdue** after their Due Date. Future lists show tasks scheduled to start or due on the selected day, including tasks completed early.
 
-The daily list shows each task’s status as of the selected day. Tasks completed after their Due Date show as **Completed Late** on the Completion Date. Open **Task options** beside a task and choose **Edit** to change its title or dates. Choose **Done** to save or **Cancel** to discard the draft. Use **Undo completion** to reopen a task. Daily and weekly reviews reflect the task’s saved dates.
+The daily list shows each task’s status as of the selected day. Tasks completed after their Due Date show as **Completed Late** on the Completion Date. Tap a task’s content to edit its title or dates. Use the left arrow to save and return. If an edit is invalid, the editor stays open so you can correct it. Use the checkbox on **Today** to mark a task complete or reopen it. You can also reopen a task by clearing its **Completion Date** in the editor. Touch and hold a task to select it for deletion. Daily and weekly reviews reflect the task’s saved dates.
 
 The Daily Entry preview appears below the tasks. Use the arrows beside the date to move one day at a time. Open the navigation drawer with the menu button or swipe right from the upper left edge. Use **Today** to return to the current day, **Choose Date** to jump to a date, or **Weekly Entry** to open the selected day’s week.
 

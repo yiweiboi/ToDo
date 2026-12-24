@@ -958,8 +958,11 @@ public final class MainActivity extends Activity {
 
         @Override
         public boolean onInterceptHoverEvent(MotionEvent event) {
-            // Let the row own mouse hover across its checkbox and content.
-            return event.isFromSource(InputDevice.SOURCE_MOUSE) || super.onInterceptHoverEvent(event);
+            // Keep pointer hover on the row as it crosses the checkbox.
+            int tool = event.getToolType(0);
+            return event.isFromSource(InputDevice.SOURCE_MOUSE)
+                    || tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER
+                    || super.onInterceptHoverEvent(event);
         }
     }
 
@@ -1029,7 +1032,6 @@ public final class MainActivity extends Activity {
         private Button due;
         private Button completion;
         private TextView error;
-
         private boolean returning;
 
         void edit(TodoStore.Task task, View row) {
@@ -1244,7 +1246,7 @@ public final class MainActivity extends Activity {
         private void animateEditor(View form, View row, boolean opening) {
             form.animate().cancel();
             Rect visible = new Rect();
-            boolean anchored = row != null && row.getLocalVisibleRect(visible);
+            boolean anchored = row != null && row.isShown() && row.getLocalVisibleRect(visible);
             float scaleX = 0.96f;
             float scaleY = 0.96f;
             float x = 0f;
@@ -1253,9 +1255,11 @@ public final class MainActivity extends Activity {
                 int[] position = new int[2];
                 row.getLocationOnScreen(position);
                 visible.offset(position[0], position[1]);
-                form.getLocationOnScreen(position);
-                x = visible.exactCenterX() - position[0] - form.getWidth() / 2f;
-                y = visible.exactCenterY() - position[1] - form.getHeight() / 2f;
+                // Use the layout position even if the opening animation is still in progress.
+                View parent = (View) form.getParent();
+                parent.getLocationOnScreen(position);
+                x = visible.exactCenterX() - position[0] - form.getLeft() - form.getWidth() / 2f;
+                y = visible.exactCenterY() - position[1] - form.getTop() - form.getHeight() / 2f;
                 scaleX = (float) visible.width() / form.getWidth();
                 scaleY = (float) visible.height() / form.getHeight();
             }

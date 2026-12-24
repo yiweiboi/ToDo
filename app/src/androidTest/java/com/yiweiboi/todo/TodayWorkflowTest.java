@@ -8,9 +8,7 @@ import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
-import static androidx.test.espresso.matcher.ViewMatchers.hasDescendant;
 import static androidx.test.espresso.matcher.ViewMatchers.hasErrorText;
-import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.isEnabled;
 import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
@@ -24,11 +22,13 @@ import static com.yiweiboi.todo.TaskFormActions.chooseTaskDue;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskStart;
 import static com.yiweiboi.todo.TaskFormActions.clearTaskDate;
 import static com.yiweiboi.todo.TaskFormActions.fullTaskDate;
+import static com.yiweiboi.todo.TaskFormActions.inTask;
 import static com.yiweiboi.todo.TaskFormActions.openTaskEditor;
 import static com.yiweiboi.todo.TaskFormActions.replaceTaskTitle;
 import static com.yiweiboi.todo.TaskFormActions.saveTaskEdit;
 import static com.yiweiboi.todo.TaskFormActions.startTaskDraft;
 import static com.yiweiboi.todo.TaskFormActions.tapOutsideCapture;
+import static com.yiweiboi.todo.TaskFormActions.tapSaveAndReturn;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertEquals;
@@ -40,7 +40,6 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
-import org.hamcrest.Matcher;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -169,7 +168,7 @@ public class TodayWorkflowTest {
             chooseDate(today, yesterday);
             onView(withText(yesterdayDate)).check(matches(isDisplayed()));
             assertTaskText(earlierTask, "Incomplete", "Start Date: " + yesterdayDate);
-            onView(inTask(earlierTask, "Mark complete")).check(doesNotExist());
+            onView(TaskFormActions.taskCheck(earlierTask)).check(matches(not(isEnabled())));
             onView(withText(task)).check(doesNotExist());
             openDestination("Today");
             assertTaskText(task, "Completed", "Completion Date: " + date);
@@ -320,7 +319,7 @@ public class TodayWorkflowTest {
 
             openTaskEditor(task);
             chooseTaskStart(today, today.plusDays(1));
-            saveTaskEdit();
+            tapSaveAndReturn();
             onView(withText("Due Date cannot be before Start Date")).inRoot(isDialog())
                     .perform(scrollTo()).check(matches(isDisplayed()));
             chooseTaskStart(today.plusDays(1), today);
@@ -406,7 +405,7 @@ public class TodayWorkflowTest {
             chooseDate(today, due);
             assertTaskText(task, "Incomplete", dueDate);
             onView(inTask(task, "Due today")).perform(scrollTo()).check(matches(isDisplayed()));
-            onView(inTask(task, "Mark complete")).check(doesNotExist());
+            onView(TaskFormActions.taskCheck(task)).check(matches(not(isEnabled())));
 
             openDestination("Today");
             onView(TaskFormActions.taskCheck(task)).perform(scrollTo(), click());
@@ -470,7 +469,7 @@ public class TodayWorkflowTest {
             onView(withText("Cancel")).inRoot(isDialog()).check(doesNotExist());
             clearTaskDate("Completion Date", today);
             replaceTaskTitle("   ");
-            saveTaskEdit();
+            tapSaveAndReturn();
             onView(withId(R.id.task_title)).inRoot(isDialog())
                     .check(matches(hasErrorText("Enter a task title")));
             onView(withText("Completion Date: Not set")).inRoot(isDialog())
@@ -585,10 +584,6 @@ public class TodayWorkflowTest {
         onView(inTask(title, taskDate)).perform(scrollTo()).check(matches(isDisplayed()));
     }
 
-    private Matcher<View> inTask(String title, String text) {
-        return allOf(withText(text), isDescendantOfA(allOf(withId(R.id.task_row),
-                hasDescendant(withText(title)))));
-    }
     private void openUnsetDate(String field) {
         onView(withText(field + ": Not set")).inRoot(isDialog()).perform(scrollTo(), click());
     }
