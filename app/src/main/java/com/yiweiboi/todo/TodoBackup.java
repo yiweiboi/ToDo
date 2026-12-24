@@ -25,9 +25,11 @@ import java.util.Set;
 
 final class TodoBackup {
     private static final String FORMAT = "todo-backup-1";
+    private static final String COMPLETION_ORDER = "completion_order";
     // These names are part of the v1 file format as well as the current SQLite schema.
     private static final List<Section> SECTIONS = Arrays.asList(
-            new Section("tasks", Arrays.asList("id", "title", "start_date", "due_date", "completion_date")),
+            new Section("tasks", Arrays.asList("id", "title", "start_date", "due_date", "completion_date",
+                    COMPLETION_ORDER)),
             new Section("daily_entries", Arrays.asList("day", "body")),
             new Section("weekly_entries", Arrays.asList("day", "body")));
 
@@ -66,7 +68,7 @@ final class TodoBackup {
                 for (int i = 0; i < section.columns().size(); i++) {
                     String column = section.columns().get(i);
                     writer.name(column);
-                    if (column.equals("id")) {
+                    if (column.equals("id") || (column.equals(COMPLETION_ORDER) && !rows.isNull(i))) {
                         writer.value(rows.getLong(i));
                     } else {
                         writer.value(rows.getString(i));
@@ -152,6 +154,19 @@ final class TodoBackup {
                         throw new IOException("Expected a task ID");
                     }
                     row.put(column, Long.parseLong(reader.nextString()));
+                } else if (column.equals(COMPLETION_ORDER)) {
+                    if (reader.peek() == JsonToken.NULL) {
+                        reader.nextNull();
+                    } else {
+                        if (reader.peek() != JsonToken.NUMBER) {
+                            throw new IOException("Expected a completion order");
+                        }
+                        long order = Long.parseLong(reader.nextString());
+                        if (order <= 0) {
+                            throw new IOException("Invalid completion order");
+                        }
+                        row.put(column, order);
+                    }
                 } else if (reader.peek() == JsonToken.NULL
                         && (column.equals("due_date") || column.equals("completion_date"))) {
                     reader.nextNull();
@@ -171,6 +186,13 @@ final class TodoBackup {
                 }
             }
             reader.endObject();
+            // Older v1 backups omit the optional order.
+            if (section.table().equals("tasks")) {
+                columns.add(COMPLETION_ORDER);
+                if (row.containsKey(COMPLETION_ORDER) && row.getAsString("completion_date") == null) {
+                    throw new IOException("Completion order requires a completion date");
+                }
+            }
             if (columns.size() != section.columns().size()) {
                 throw new IOException("Missing backup field");
             }

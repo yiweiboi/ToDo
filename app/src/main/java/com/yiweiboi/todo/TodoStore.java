@@ -14,8 +14,13 @@ import java.util.Collection;
 import java.util.List;
 
 final class TodoStore extends SQLiteOpenHelper {
+    // Parameter 1 is the new Completion Date. Allocate its order in the same write.
+    private static final String NEXT_COMPLETION_ORDER = """
+            (SELECT COALESCE(MAX(completion_order), 0) + 1 FROM tasks WHERE completion_date = ?1)
+            """;
+
     TodoStore(Context context) {
-        super(context, "todo.db", null, 4);
+        super(context, "todo.db", null, 5);
     }
 
     @Override
@@ -26,6 +31,7 @@ final class TodoStore extends SQLiteOpenHelper {
                     title TEXT NOT NULL,
                     start_date TEXT NOT NULL,
                     completion_date TEXT CHECK (completion_date >= start_date),
+                    completion_order INTEGER,
                     due_date TEXT CHECK (due_date >= start_date)
                 )
                 """);
@@ -43,6 +49,9 @@ final class TodoStore extends SQLiteOpenHelper {
         }
         if (oldVersion < 4) {
             createWeeklyEntries(db);
+        }
+        if (oldVersion < 5) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN completion_order INTEGER");
         }
     }
 
@@ -101,14 +110,20 @@ final class TodoStore extends SQLiteOpenHelper {
     List<Task> forDay(LocalDate day, LocalDate today) {
         String date = day.toString();
         boolean future = day.isAfter(today);
-        String selection = future ? "due_date = ? OR start_date = ?"
-                : "due_date = ? OR (start_date <= ? AND (completion_date IS NULL OR completion_date >= ?))";
-        String[] selectionArgs = future ? new String[]{date, date} : new String[]{date, date, date};
+        String selection = future ? "due_date = ?1 OR start_date = ?1"
+                : "due_date = ?1 OR (start_date <= ?1 AND (completion_date IS NULL OR completion_date >= ?1))";
         List<Task> tasks = new ArrayList<>();
-        try (Cursor rows = getReadableDatabase().query("tasks",
-                new String[]{"id", "title", "start_date", "due_date", "completion_date"},
-                selection, selectionArgs,
-                null, null, "id DESC")) {
+        // Group by the status on the reviewed day. Within each completion date,
+        // SQLite sorts missing orders after recorded orders and ID breaks any tie.
+        String query = String.format("""
+                SELECT id, title, start_date, due_date, completion_date
+                FROM tasks WHERE %s
+                ORDER BY CASE WHEN completion_date <= ?1 THEN 1 ELSE 0 END,
+                         CASE WHEN completion_date <= ?1 THEN completion_date END DESC,
+                         CASE WHEN completion_date <= ?1 THEN completion_order END DESC,
+                         id DESC
+                """, selection);
+        try (Cursor rows = getReadableDatabase().rawQuery(query, new String[]{date})) {
             while (rows.moveToNext()) {
                 tasks.add(new Task(rows.getLong(0), rows.getString(1),
                         LocalDate.parse(rows.getString(2)),
@@ -131,11 +146,11 @@ final class TodoStore extends SQLiteOpenHelper {
     }
 
     void complete(long id, LocalDate today) {
-        ContentValues values = new ContentValues();
-        values.put("completion_date", today.toString());
-        getWritableDatabase().update("tasks", values,
-                "id = ? AND completion_date IS NULL AND start_date <= ?",
-                new String[]{Long.toString(id), today.toString()});
+        getWritableDatabase().execSQL(String.format("""
+                UPDATE tasks
+                SET completion_date = ?1, completion_order = %s
+                WHERE id = ?2 AND completion_date IS NULL AND start_date <= ?1
+                """, NEXT_COMPLETION_ORDER), new Object[]{today.toString(), id});
     }
 
     DateUpdate editTask(long id, String newTitle, LocalDate startDate, LocalDate dueDate,
@@ -147,12 +162,19 @@ final class TodoStore extends SQLiteOpenHelper {
         if (completionDate != null && completionDate.isAfter(today)) {
             return DateUpdate.COMPLETION_IN_FUTURE;
         }
-        ContentValues values = taskDates(startDate, dueDate);
-        if (newTitle != null) {
-            values.put("title", newTitle);
-        }
-        values.put("completion_date", completionDate == null ? null : completionDate.toString());
-        updateTask(id, values);
+        getWritableDatabase().execSQL(String.format("""
+                UPDATE tasks
+                SET completion_date = ?1, title = COALESCE(?2, title), start_date = ?3, due_date = ?4,
+                    completion_order = CASE
+                        WHEN ?1 IS NULL THEN NULL
+                        WHEN completion_date = ?1 THEN completion_order
+                        ELSE %s
+                    END
+                WHERE id = ?5
+                """, NEXT_COMPLETION_ORDER), new Object[]{
+                completionDate == null ? null : completionDate.toString(),
+                newTitle, startDate.toString(), dueDate == null ? null : dueDate.toString(), id
+        });
         return DateUpdate.SAVED;
     }
 
@@ -175,9 +197,9 @@ final class TodoStore extends SQLiteOpenHelper {
     }
 
     void undoCompletion(long id) {
-        ContentValues values = new ContentValues();
-        values.putNull("completion_date");
-        updateTask(id, values);
+        getWritableDatabase().execSQL(
+                "UPDATE tasks SET completion_date = NULL, completion_order = NULL WHERE id = ?",
+                new Object[]{id});
     }
 
     void deleteTasks(Collection<Long> ids) {
@@ -191,10 +213,6 @@ final class TodoStore extends SQLiteOpenHelper {
         } finally {
             db.endTransaction();
         }
-    }
-
-    private void updateTask(long id, ContentValues values) {
-        getWritableDatabase().update("tasks", values, "id = ?", new String[]{Long.toString(id)});
     }
 
     enum DateUpdate {
