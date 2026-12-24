@@ -78,5 +78,6 @@
     <attr name="paletteError" format="color" />
 
     <item name="task_title" type="id" />
+    <item name="task_check" type="id" />
     <item name="task_row" type="id" />
 </resources>

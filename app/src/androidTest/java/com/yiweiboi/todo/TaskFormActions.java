@@ -15,6 +15,10 @@ import static com.yiweiboi.todo.CalendarActions.calendarLocale;
 import static com.yiweiboi.todo.CalendarActions.selectDate;
 import static org.hamcrest.Matchers.allOf;
 
+import android.view.View;
+
+import org.hamcrest.Matcher;
+
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
@@ -33,14 +37,7 @@ final class TaskFormActions {
     }
 
     static void openTaskEditor(String title) {
-        openTaskOptions(title);
-        onView(withText("Edit")).perform(click());
-    }
-
-    static void openTaskOptions(String title) {
-        onView(allOf(withContentDescription("Task options"), isDescendantOfA(
-                allOf(withId(R.id.task_row), hasDescendant(withText(title))))))
-                .perform(scrollTo(), click());
+        onView(withText(title)).perform(scrollTo(), click());
     }
 
     static void chooseTaskStart(LocalDate current, LocalDate target) {
@@ -73,7 +70,12 @@ final class TaskFormActions {
     }
 
     static void saveTaskEdit() {
-        onView(withText("Done")).inRoot(isDialog()).perform(click());
+        onView(withContentDescription("Save and return")).inRoot(isDialog()).perform(click());
+    }
+
+    static Matcher<View> taskCheck(String title) {
+        return allOf(withId(R.id.task_check), isDescendantOfA(allOf(withId(R.id.task_row),
+                hasDescendant(withText(title)))));
     }
 
     static String fullTaskDate(LocalDate date) {

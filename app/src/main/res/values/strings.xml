@@ -65,9 +65,9 @@
     <string name="due_before_start">Due Date cannot be before Start Date</string>
     <string name="completion_date">Completion Date: %1$s</string>
     <string name="mark_complete">Mark complete</string>
-    <string name="task_options">Task options</string>
     <string name="edit">Edit</string>
-    <string name="edit_task">Edit task</string>
+    <string name="edit_task">Task</string>
+    <string name="save_and_return">Save and return</string>
     <string name="delete">Delete</string>
     <plurals name="delete_tasks">
         <item quantity="one">Delete task?</item>
@@ -84,4 +84,6 @@
     <string name="undo_completion">Undo completion</string>
     <string name="completion_before_start">Completion Date cannot be before Start Date</string>
     <string name="completion_in_future">Completion Date cannot be in the future</string>
+    <string name="select_task">Select task</string>
+    <string name="task_control_label" translatable="false">%1$s, %2$s</string>
 </resources>

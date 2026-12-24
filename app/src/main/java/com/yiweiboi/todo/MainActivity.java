@@ -1,5 +1,8 @@
 package com.yiweiboi.todo;
 
+import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -17,6 +20,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -27,7 +31,10 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.InputDevice;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewPropertyAnimator;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -38,7 +45,6 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
@@ -228,7 +234,7 @@ public final class MainActivity extends Activity {
             state.putString(REVIEW_DAY, reviewDay.toString());
         }
         state.putBoolean(BACKUP_OPEN, backupOpen);
-        if (taskForm != null && taskForm.dialog.isShowing()) {
+        if (taskForm != null && !taskForm.returning && taskForm.dialog.isShowing()) {
             state.putBundle(TASK_DRAFT, taskForm.saveDraft());
         }
     }
@@ -842,7 +848,7 @@ public final class MainActivity extends Activity {
     }
 
     private LinearLayout taskRow(TodoStore.Task task, LocalDate day, View control) {
-        LinearLayout row = new LinearLayout(this);
+        LinearLayout row = control == null ? new LinearLayout(this) : new InteractiveTaskRow();
         row.setId(R.id.task_row);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(dp(16), dp(14), dp(16), dp(12));
@@ -889,11 +895,21 @@ public final class MainActivity extends Activity {
     private LinearLayout dailyTaskRow(TodoStore.Task task, LocalDate day, boolean isToday,
                                        Runnable updateSelectionHeader) {
         TaskSelection selection = taskSelection;
+        boolean complete = task.isCompleteAsOf(day);
+        boolean canToggle = isToday || complete;
+        CheckBox check = new CheckBox(this);
+        check.setId(R.id.task_check);
+        check.setChecked(selection == null ? complete : selection.ids().contains(task.id()));
+        check.setEnabled(selection != null || canToggle);
+        int checkLabel = selection != null ? R.string.select_task
+                : canToggle ? (complete ? R.string.undo_completion : R.string.mark_complete)
+                : R.string.incomplete;
+        check.setContentDescription(getString(R.string.task_control_label,
+                task.title(), getString(checkLabel)));
+        LinearLayout row = taskRow(task, day, check);
+        row.setTag(task.id());
+
         if (selection != null) {
-            CheckBox check = new CheckBox(this);
-            check.setContentDescription(task.title());
-            check.setChecked(selection.ids().contains(task.id()));
-            LinearLayout row = taskRow(task, day, check);
             updateTaskHighlight(row, check.isChecked());
             check.setOnCheckedChangeListener((view, checked) -> {
                 if (checked) {
@@ -905,25 +921,46 @@ public final class MainActivity extends Activity {
                 updateSelectionHeader.run();
             });
             row.setOnClickListener(view -> check.toggle());
-            addTaskActions(row, task, day, isToday, true);
-            return row;
+        } else {
+            row.setOnClickListener(view -> new TaskForm().edit(task, row));
+            View.OnLongClickListener select = view -> {
+                taskSelection = new TaskSelection(day, new HashSet<>(Collections.singleton(task.id())));
+                showDay();
+                return true;
+            };
+            row.setOnLongClickListener(select);
+            check.setOnLongClickListener(select);
+            if (canToggle) {
+                check.setOnCheckedChangeListener((view, checked) -> {
+                    if (checked) {
+                        store.complete(task.id(), LocalDate.now());
+                    } else {
+                        store.undoCompletion(task.id());
+                    }
+                    showDay();
+                });
+            }
+        }
+        return row;
+    }
+
+    private final class InteractiveTaskRow extends LinearLayout {
+        InteractiveTaskRow() {
+            super(MainActivity.this);
+            StateListDrawable highlight = new StateListDrawable();
+            int accent = paletteColor(R.attr.paletteAccent);
+            highlight.addState(new int[]{android.R.attr.state_hovered},
+                    new ColorDrawable(Color.argb(32, Color.red(accent), Color.green(accent),
+                            Color.blue(accent))));
+            highlight.addState(new int[0], new ColorDrawable(Color.TRANSPARENT));
+            setForeground(highlight);
         }
 
-        Button options = new Button(this, null, android.R.attr.borderlessButtonStyle);
-        options.setText("\u22ee");
-        options.setTextSize(24);
-        options.setTextColor(paletteColor(R.attr.paletteAccent));
-        options.setContentDescription(getString(R.string.task_options));
-        options.setPadding(0, 0, 0, 0);
-        options.setOnClickListener(anchor -> showTaskMenu(anchor, task));
-        LinearLayout row = taskRow(task, day, options);
-        row.setOnLongClickListener(view -> {
-            taskSelection = new TaskSelection(day, new HashSet<>(Collections.singleton(task.id())));
-            showDay();
-            return true;
-        });
-        addTaskActions(row, task, day, isToday, false);
-        return row;
+        @Override
+        public boolean onInterceptHoverEvent(MotionEvent event) {
+            // Let the row own mouse hover across its checkbox and content.
+            return event.isFromSource(InputDevice.SOURCE_MOUSE) || super.onInterceptHoverEvent(event);
+        }
     }
 
     private void updateTaskHighlight(LinearLayout row, boolean selected) {
@@ -938,39 +975,6 @@ public final class MainActivity extends Activity {
     private void exitTaskSelection() {
         taskSelection = null;
         showDay();
-    }
-
-    private void addTaskActions(LinearLayout row, TodoStore.Task task, LocalDate day, boolean isToday,
-                                boolean selecting) {
-        Button action;
-        if (task.isCompleteAsOf(day)) {
-            action = button(R.string.undo_completion, view -> {
-                store.undoCompletion(task.id());
-                showDay();
-            });
-        } else if (isToday) {
-            action = button(R.string.mark_complete, view -> {
-                store.complete(task.id(), LocalDate.now());
-                showDay();
-            });
-        } else {
-            return;
-        }
-        action.setEnabled(!selecting);
-        addSpaced(row, action, 6);
-    }
-
-    private void showTaskMenu(View anchor, TodoStore.Task task) {
-        PopupMenu menu = new PopupMenu(this, anchor, Gravity.END);
-        menu.getMenu().add(R.string.edit).setOnMenuItemClickListener(item -> {
-            new TaskForm().edit(task);
-            return true;
-        });
-        menu.getMenu().add(R.string.delete).setOnMenuItemClickListener(item -> {
-            confirmTaskDeletion(Collections.singleton(task.id()));
-            return true;
-        });
-        menu.show();
     }
 
     private void confirmTaskDeletion(Set<Long> ids) {
@@ -1026,18 +1030,20 @@ public final class MainActivity extends Activity {
         private Button completion;
         private TextView error;
 
-        void edit(TodoStore.Task task) {
+        private boolean returning;
+
+        void edit(TodoStore.Task task, View row) {
             taskId = task.id();
             originalTitle = task.title();
             chosenStartDate = task.startDate();
             dueDate = task.dueDate();
             completionDate = task.completionDate();
-            show(originalTitle, null);
+            show(originalTitle, null, row);
         }
 
         void show(Bundle draft) {
             if (draft == null) {
-                show(null, null);
+                show(null, null, null);
                 return;
             }
             if (draft.containsKey("taskId")) {
@@ -1047,15 +1053,28 @@ public final class MainActivity extends Activity {
             chosenStartDate = restoreDate(draft.getString("chosenStartDate"));
             dueDate = restoreDate(draft.getString("dueDate"));
             completionDate = restoreDate(draft.getString("completionDate"));
-            show(draft.getString("title"), draft);
+            show(draft.getString("title"), draft, null);
         }
 
-        private void show(String initialTitle, Bundle draft) {
+        private void show(String initialTitle, Bundle draft, View row) {
             boolean editing = taskId != null;
-            dialog = new Dialog(MainActivity.this, palette.themeResId);
-            if (!editing) {
-                dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-            }
+            LinearLayout form = new LinearLayout(MainActivity.this);
+            dialog = new Dialog(MainActivity.this, palette.themeResId) {
+                @Override
+                public void cancel() {
+                    if (editing) {
+                        submitEdit(form);
+                    } else {
+                        super.cancel();
+                    }
+                }
+
+                @Override
+                public boolean dispatchTouchEvent(MotionEvent event) {
+                    return returning || super.dispatchTouchEvent(event);
+                }
+            };
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
             dialog.setTitle(editing ? R.string.edit_task : R.string.add_task);
             dialog.setCanceledOnTouchOutside(false);
             taskForm = this;
@@ -1072,13 +1091,21 @@ public final class MainActivity extends Activity {
                 }
             });
 
-            LinearLayout form = new LinearLayout(MainActivity.this);
             form.setOrientation(LinearLayout.VERTICAL);
             LinearLayout actions = new LinearLayout(MainActivity.this);
             if (editing) {
-                actions.setPadding(dp(16), dp(8), dp(16), 0);
-                actions.addView(button(android.R.string.cancel, view -> dialog.dismiss()));
-                actions.addView(new View(MainActivity.this), new LinearLayout.LayoutParams(0, 0, 1));
+                form.setBackgroundColor(paletteColor(R.attr.paletteScreen));
+                actions.setGravity(Gravity.CENTER_VERTICAL);
+                actions.setPaddingRelative(dp(8), dp(8), dp(20), 0);
+                actions.addView(headerButton("←", R.string.save_and_return, view -> submitEdit(form)));
+                TextView heading = label(getString(R.string.edit_task), 25, R.attr.paletteInk, true);
+                if (Build.VERSION.SDK_INT >= 28) {
+                    heading.setAccessibilityHeading(true);
+                }
+                LinearLayout.LayoutParams headingPosition = new LinearLayout.LayoutParams(
+                        0, WRAP_CONTENT, 1);
+                headingPosition.setMarginStart(dp(8));
+                actions.addView(heading, headingPosition);
                 form.addView(actions);
             }
 
@@ -1130,10 +1157,6 @@ public final class MainActivity extends Activity {
             }
             addSpaced(input, error, 6);
 
-            if (editing) {
-                actions.addView(button(R.string.done, view -> submitEdit()));
-            }
-
             ScrollView contents = editing ? new ScrollView(MainActivity.this)
                     : new ScrollView(MainActivity.this) {
                         @Override
@@ -1162,10 +1185,12 @@ public final class MainActivity extends Activity {
             dialog.setContentView(form);
             Window window = dialog.getWindow();
             applyWindowInsets(window, form);
-            if (!editing) {
-                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-                window.setLayout(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.MATCH_PARENT);
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setLayout(MATCH_PARENT, MATCH_PARENT);
+            if (editing) {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                window.setWindowAnimations(0);
+            } else {
                 window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
                 window.setDimAmount(0.36f);
                 window.setWindowAnimations(
@@ -1177,6 +1202,9 @@ public final class MainActivity extends Activity {
                     : WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE;
             window.setSoftInputMode(keyboard | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             dialog.show();
+            if (row != null && ValueAnimator.areAnimatorsEnabled()) {
+                OneShotPreDrawListener.add(form, () -> animateEditor(form, row, true));
+            }
             if (draft != null) {
                 int picker = draft.getInt("activePicker");
                 if (picker == R.string.choose_start_date) {
@@ -1189,16 +1217,60 @@ public final class MainActivity extends Activity {
             }
         }
 
-        private void submitEdit() {
+        private void submitEdit(View form) {
+            if (returning) {
+                return;
+            }
             String enteredTitle = title.getText().toString();
-            String newTitle = enteredTitle.equals(originalTitle) ? null : enteredTitle.trim();
-            if (newTitle != null && isBlankTitle(newTitle)) {
+            if (isBlankTitle(enteredTitle)) {
                 showTitleError();
                 return;
             }
-            if (save(newTitle)) {
+            String newTitle = enteredTitle.equals(originalTitle) ? null : enteredTitle.trim();
+            if (!save(newTitle)) {
+                return;
+            }
+            returning = true;
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(title.getWindowToken(), 0);
+            showDay();
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                OneShotPreDrawListener.add(page, () ->
+                        animateEditor(form, page.findViewWithTag(taskId), false));
+            } else {
                 dialog.dismiss();
-                showDay();
+            }
+        }
+
+        private void animateEditor(View form, View row, boolean opening) {
+            form.animate().cancel();
+            Rect visible = new Rect();
+            boolean anchored = row != null && row.getLocalVisibleRect(visible);
+            float scaleX = 0.96f;
+            float scaleY = 0.96f;
+            float x = 0f;
+            float y = 0f;
+            if (anchored) {
+                int[] position = new int[2];
+                row.getLocationOnScreen(position);
+                visible.offset(position[0], position[1]);
+                form.getLocationOnScreen(position);
+                x = visible.exactCenterX() - position[0] - form.getWidth() / 2f;
+                y = visible.exactCenterY() - position[1] - form.getHeight() / 2f;
+                scaleX = (float) visible.width() / form.getWidth();
+                scaleY = (float) visible.height() / form.getHeight();
+            }
+            float alpha = anchored ? 1f : 0f;
+            ViewPropertyAnimator motion = form.animate().setDuration(anchored ? 240 : 140);
+            if (opening) {
+                form.setTranslationX(x);
+                form.setTranslationY(y);
+                form.setScaleX(scaleX);
+                form.setScaleY(scaleY);
+                form.setAlpha(alpha);
+                motion.translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f).start();
+            } else {
+                motion.translationX(x).translationY(y).scaleX(scaleX).scaleY(scaleY).alpha(alpha)
+                        .withEndAction(dialog::dismiss).start();
             }
         }
 
