@@ -10,7 +10,6 @@ import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
-import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.CalendarActions.chooseDate;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
@@ -29,25 +28,25 @@ import java.time.LocalDate;
 @RunWith(AndroidJUnit4.class)
 public class DailyEntryWorkflowTest {
     @Test
-    public void tappingTheEmptyCardAndThenItsPreviewSavesBothEdits() {
+    public void tappingTheEmptyDailyEntryCardAndThenItsPreviewSavesBothEdits() {
         String entry = "Went for a walk.";
         String revised = entry + "\nPlanned tomorrow’s errands.";
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             writeDraft(openDailyEntry("Daily Entry"), "");
-            saveAndReturn();
+            EditorActions.saveAndReturn();
             assertPreview("No Daily Entry for this day.");
             onView(withText("Write entry")).check(doesNotExist());
 
             writeDraft(openDailyEntry("No Daily Entry for this day.").check(matches(withText(""))), entry);
             onView(withText("Done")).inRoot(isDialog()).check(doesNotExist());
             onView(withText("Cancel")).inRoot(isDialog()).check(doesNotExist());
-            saveAndReturn();
+            EditorActions.saveAndReturn();
             assertPreview(entry);
             onView(withText("Edit")).check(doesNotExist());
 
             writeDraft(openDailyEntry(entry).check(matches(withText(entry))), revised);
-            saveAndReturn();
+            EditorActions.saveAndReturn();
             assertPreview(revised);
         }
 
@@ -57,7 +56,7 @@ public class DailyEntryWorkflowTest {
     }
 
     @Test
-    public void savingAPastEntryUpdatesOnlyThatDatesPreviewAcrossRelaunch() {
+    public void savingAPastDailyEntryUpdatesOnlyThatDatesPreviewAcrossRelaunch() {
         LocalDate today = LocalDate.now();
         LocalDate yesterday = today.minusDays(1);
         String todayEntry = "Today I started reading a new book.";
@@ -65,11 +64,11 @@ public class DailyEntryWorkflowTest {
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             writeDraft(openDailyEntry("Daily Entry"), todayEntry);
-            saveAndReturn();
+            EditorActions.saveAndReturn();
             chooseDate(today, yesterday);
 
             writeDraft(openDailyEntry("Daily Entry"), pastEntry);
-            saveAndReturn();
+            EditorActions.saveAndReturn();
             assertPreview(pastEntry);
 
             openDestination("Today");
@@ -81,7 +80,7 @@ public class DailyEntryWorkflowTest {
             chooseDate(today, yesterday);
             assertPreview(pastEntry);
             openDailyEntry(pastEntry).check(matches(withText(pastEntry)));
-            saveAndReturn();
+            EditorActions.saveAndReturn();
         }
     }
 
@@ -91,10 +90,6 @@ public class DailyEntryWorkflowTest {
 
     private void assertPreview(String text) {
         onView(withText(text)).perform(scrollTo()).check(matches(isDisplayed()));
-    }
-
-    private void saveAndReturn() {
-        onView(withContentDescription("Save and return")).inRoot(isDialog()).perform(click());
     }
 
     private ViewInteraction openDailyEntry(String cardText) {

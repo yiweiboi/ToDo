@@ -38,6 +38,8 @@ import android.view.ViewPropertyAnimator;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityManager;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -658,6 +660,9 @@ public final class MainActivity extends Activity {
         card.setPadding(dp(14), dp(12), dp(14), dp(12));
         card.setTag(day);
         card.setFocusable(true);
+        if (Build.VERSION.SDK_INT >= 28) {
+            card.setScreenReaderFocusable(true);
+        }
         card.setOnClickListener(view -> new DailyEntryEditor(day).show(body, view));
         card.addView(label(getString(R.string.daily_entry), 17, R.attr.paletteInk, true));
         TextView preview = body.isEmpty()
@@ -683,19 +688,7 @@ public final class MainActivity extends Activity {
             LinearLayout editor = new LinearLayout(MainActivity.this);
             editor.setOrientation(LinearLayout.VERTICAL);
             editor.setBackgroundColor(paletteColor(R.attr.paletteScreen));
-            LinearLayout header = new LinearLayout(MainActivity.this);
-            header.setGravity(Gravity.CENTER_VERTICAL);
-            header.setPaddingRelative(dp(8), dp(8), dp(20), 0);
-            header.addView(headerButton("←", R.string.save_and_return, view -> saveAndReturn(editor)));
-            TextView title = label(getString(R.string.daily_entry), 25, R.attr.paletteInk, true);
-            if (Build.VERSION.SDK_INT >= 28) {
-                title.setAccessibilityHeading(true);
-            }
-            LinearLayout.LayoutParams titlePosition = new LinearLayout.LayoutParams(
-                    0, WRAP_CONTENT, 1);
-            titlePosition.setMarginStart(dp(8));
-            header.addView(title, titlePosition);
-            editor.addView(header);
+            editor.addView(editorHeader(R.string.daily_entry, view -> saveAndReturn(editor)));
 
             LinearLayout contents = new LinearLayout(MainActivity.this);
             contents.setOrientation(LinearLayout.VERTICAL);
@@ -722,7 +715,19 @@ public final class MainActivity extends Activity {
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
             dialog.setTitle(R.string.daily_entry);
             dialog.setCanceledOnTouchOutside(false);
-            dialog.setOnDismissListener(ignored -> dailyEntryEditor = null);
+            dialog.setOnDismissListener(ignored -> {
+                dailyEntryEditor = null;
+                if (returning && !isDestroyed()) {
+                    View updatedCard = page.findViewWithTag(day);
+                    if (updatedCard != null) {
+                        updatedCard.requestFocus();
+                        if (getSystemService(AccessibilityManager.class).isTouchExplorationEnabled()) {
+                            updatedCard.performAccessibilityAction(
+                                    AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+                        }
+                    }
+                }
+            });
             dialog.setContentView(editor);
             Window window = dialog.getWindow();
             applyWindowInsets(window, editor);
@@ -735,7 +740,7 @@ public final class MainActivity extends Activity {
             entry.requestFocus();
             dialog.show();
             if (card != null && ValueAnimator.areAnimatorsEnabled()) {
-                OneShotPreDrawListener.add(editor, () -> animateEditor(editor, card, true, dialog));
+                OneShotPreDrawListener.add(editor, () -> animateEditor(editor, card, true, dialog, 0f));
             }
         }
 
@@ -767,7 +772,7 @@ public final class MainActivity extends Activity {
                     card.requestRectangleOnScreen(new Rect(0, 0, card.getWidth(), card.getHeight()), true);
                 }
                 if (animate) {
-                    animateEditor(editor, card, false, dialog);
+                    animateEditor(editor, card, false, dialog, 0f);
                 }
             });
             if (!animate) {
@@ -776,7 +781,23 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void animateEditor(View form, View anchor, boolean opening, Dialog dialog) {
+    private LinearLayout editorHeader(int title, View.OnClickListener saveAction) {
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPaddingRelative(dp(8), dp(8), dp(20), 0);
+        header.addView(headerButton("←", R.string.save_and_return, saveAction));
+        TextView heading = label(getString(title), 25, R.attr.paletteInk, true);
+        if (Build.VERSION.SDK_INT >= 28) {
+            heading.setAccessibilityHeading(true);
+        }
+        LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1);
+        position.setMarginStart(dp(8));
+        header.addView(heading, position);
+        return header;
+    }
+
+    private void animateEditor(View form, View anchor, boolean opening, Dialog dialog,
+                               float anchorOpacity) {
         form.animate().cancel();
         Rect visible = new Rect();
         boolean anchored = anchor != null && anchor.isShown() && anchor.getLocalVisibleRect(visible);
@@ -796,7 +817,7 @@ public final class MainActivity extends Activity {
             scaleX = (float) visible.width() / form.getWidth();
             scaleY = (float) visible.height() / form.getHeight();
         }
-        float alpha = anchored ? 1f : 0f;
+        float alpha = anchored ? anchorOpacity : 0f;
         ViewPropertyAnimator motion = form.animate().setDuration(anchored ? 240 : 140);
         if (opening) {
             form.setTranslationX(x);
@@ -1227,18 +1248,7 @@ public final class MainActivity extends Activity {
             LinearLayout actions = new LinearLayout(MainActivity.this);
             if (editing) {
                 form.setBackgroundColor(paletteColor(R.attr.paletteScreen));
-                actions.setGravity(Gravity.CENTER_VERTICAL);
-                actions.setPaddingRelative(dp(8), dp(8), dp(20), 0);
-                actions.addView(headerButton("←", R.string.save_and_return, view -> submitEdit(form)));
-                TextView heading = label(getString(R.string.edit_task), 25, R.attr.paletteInk, true);
-                if (Build.VERSION.SDK_INT >= 28) {
-                    heading.setAccessibilityHeading(true);
-                }
-                LinearLayout.LayoutParams headingPosition = new LinearLayout.LayoutParams(
-                        0, WRAP_CONTENT, 1);
-                headingPosition.setMarginStart(dp(8));
-                actions.addView(heading, headingPosition);
-                form.addView(actions);
+                form.addView(editorHeader(R.string.edit_task, view -> submitEdit(form)));
             }
 
             LinearLayout input = new LinearLayout(MainActivity.this);
@@ -1335,7 +1345,7 @@ public final class MainActivity extends Activity {
             window.setSoftInputMode(keyboard | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             dialog.show();
             if (row != null && ValueAnimator.areAnimatorsEnabled()) {
-                OneShotPreDrawListener.add(form, () -> animateEditor(form, row, true, dialog));
+                OneShotPreDrawListener.add(form, () -> animateEditor(form, row, true, dialog, 1f));
             }
             if (draft != null) {
                 int picker = draft.getInt("activePicker");
@@ -1367,7 +1377,7 @@ public final class MainActivity extends Activity {
             showDay();
             if (ValueAnimator.areAnimatorsEnabled()) {
                 OneShotPreDrawListener.add(page, () ->
-                        animateEditor(form, page.findViewWithTag(taskId), false, dialog));
+                        animateEditor(form, page.findViewWithTag(taskId), false, dialog, 1f));
             } else {
                 dialog.dismiss();
             }

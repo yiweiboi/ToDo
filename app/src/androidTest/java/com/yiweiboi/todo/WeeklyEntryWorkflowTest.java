@@ -133,7 +133,7 @@ public class WeeklyEntryWorkflowTest {
             tap("Daily Entry");
             onView(isAssignableFrom(EditText.class)).inRoot(isDialog())
                     .perform(replaceText(dailyEntry), closeSoftKeyboard());
-            onView(withContentDescription("Save and return")).inRoot(isDialog()).perform(click());
+            EditorActions.saveAndReturn();
             onView(withText(dailyEntry)).perform(scrollTo()).check(matches(isDisplayed()));
             openWeek();
             reviewDate(wednesday).check(matches(isSelected()));

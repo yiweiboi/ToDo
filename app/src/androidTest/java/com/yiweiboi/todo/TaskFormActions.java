@@ -15,11 +15,7 @@ import static com.yiweiboi.todo.CalendarActions.calendarLocale;
 import static com.yiweiboi.todo.CalendarActions.selectDate;
 import static org.hamcrest.Matchers.allOf;
 
-import android.os.SystemClock;
 import android.view.View;
-
-import androidx.test.espresso.UiController;
-import androidx.test.espresso.ViewAction;
 
 import org.hamcrest.Matcher;
 
@@ -78,31 +74,7 @@ final class TaskFormActions {
     }
 
     static void saveTaskEdit() {
-        ViewAction tap = click();
-        onView(withContentDescription("Save and return")).inRoot(isDialog()).perform(new ViewAction() {
-            @Override
-            public Matcher<View> getConstraints() {
-                return tap.getConstraints();
-            }
-
-            @Override
-            public String getDescription() {
-                return "Save the task and wait for its editor to close";
-            }
-
-            @Override
-            public void perform(UiController ui, View arrow) {
-                View editorWindow = arrow.getRootView();
-                tap.perform(ui, arrow);
-                long deadline = SystemClock.uptimeMillis() + 3000;
-                while (editorWindow.isAttachedToWindow() && SystemClock.uptimeMillis() < deadline) {
-                    ui.loopMainThreadForAtLeast(16);
-                }
-                if (editorWindow.isAttachedToWindow()) {
-                    throw new AssertionError("The task editor stayed open after saving");
-                }
-            }
-        });
+        EditorActions.saveAndReturn();
     }
 
     static Matcher<View> taskCheck(String title) {

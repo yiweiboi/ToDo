@@ -528,11 +528,12 @@ public class TodayWorkflowTest {
                 tapOutsideCapture();
             }
 
+            onView(withText(first)).perform(scrollTo());
             AtomicInteger entryPosition = new AtomicInteger();
-            onView(withText("Daily Entry")).check((view, missing) -> entryPosition.set(view.getTop()));
-            onView(withText(first)).perform(scrollTo(), longClick());
+            onView(withText("Daily Entry")).check((view, missing) -> entryPosition.set(positionOnScreen(view)));
+            onView(withText(first)).perform(longClick());
             onView(withText("Daily Entry")).check((view, missing) ->
-                    assertEquals(entryPosition.get(), view.getTop()));
+                    assertEquals(entryPosition.get(), positionOnScreen(view)));
             onView(withText("1 selected")).perform(scrollTo()).check(matches(isDisplayed()));
             onView(withContentDescription("Exit selection")).perform(click());
             onView(withText("1 selected")).check(doesNotExist());
@@ -571,6 +572,12 @@ public class TodayWorkflowTest {
             onView(withText(second)).check(doesNotExist());
             onView(withText(keep)).perform(scrollTo()).check(matches(isDisplayed()));
         }
+    }
+
+    private int positionOnScreen(View view) {
+        int[] position = new int[2];
+        view.getLocationOnScreen(position);
+        return position[1];
     }
 
     private void openWeeklyReviewFor(LocalDate day) {

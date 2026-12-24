@@ -14,7 +14,6 @@ import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
 import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
-import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.CalendarActions.chooseDate;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
@@ -92,7 +91,7 @@ public class BackupWorkflowTest {
                 tap("Daily Entry");
                 onView(isAssignableFrom(EditText.class)).inRoot(isDialog())
                         .perform(replaceText(daily), closeSoftKeyboard());
-                onView(withContentDescription("Save and return")).inRoot(isDialog()).perform(click());
+                EditorActions.saveAndReturn();
                 openDestination("Weekly Entry");
                 onView(isAssignableFrom(EditText.class)).perform(replaceText(weekly), closeSoftKeyboard());
                 tap("Back");
