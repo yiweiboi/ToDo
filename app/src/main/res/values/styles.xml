@@ -42,6 +42,7 @@
         <item name="paletteOnAccent">@color/blue_on_accent</item>
         <item name="paletteWash">@color/blue_wash</item>
         <item name="paletteError">@color/blue_error</item>
+        <item name="paletteNote">@color/blue_note</item>
     </style>
 
     <style name="PineTheme" parent="AppThemeBase">
@@ -53,6 +54,7 @@
         <item name="paletteOnAccent">@color/pine_on_accent</item>
         <item name="paletteWash">@color/pine_wash</item>
         <item name="paletteError">@color/pine_error</item>
+        <item name="paletteNote">@color/pine_note</item>
     </style>
 
     <style name="InkTheme" parent="AppThemeBase">
@@ -64,6 +66,7 @@
         <item name="paletteOnAccent">@color/ink_on_accent</item>
         <item name="paletteWash">@color/ink_wash</item>
         <item name="paletteError">@color/ink_error</item>
+        <item name="paletteNote">@color/ink_note</item>
     </style>
 
     <bool name="light_system_bars">true</bool>
@@ -80,4 +83,5 @@
     <item name="task_title" type="id" />
     <item name="task_check" type="id" />
     <item name="task_row" type="id" />
+    <attr name="paletteNote" format="color" />
 </resources>

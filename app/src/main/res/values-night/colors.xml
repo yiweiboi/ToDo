@@ -25,4 +25,7 @@
     <color name="ink_on_accent">#202123</color>
     <color name="ink_wash">#353638</color>
     <color name="ink_error">#FFB7BF</color>
+    <color name="blue_note">#1C2D46</color>
+    <color name="pine_note">#30362E</color>
+    <color name="ink_note">#292A2C</color>
 </resources>

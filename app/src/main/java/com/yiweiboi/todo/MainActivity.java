@@ -77,6 +77,7 @@ public final class MainActivity extends Activity {
     private static final String REVIEW_DAY = "reviewDay";
     private static final String BACKUP_OPEN = "backupOpen";
     private static final String TASK_DRAFT = "taskDraft";
+    private static final String DAILY_ENTRY_DRAFT = "dailyEntryDraft";
     private static final String APPEARANCE_PALETTE = "appearancePalette";
     private static final int EXPORT_BACKUP = 1;
     private static final int RESTORE_BACKUP = 2;
@@ -106,7 +107,7 @@ public final class MainActivity extends Activity {
     private TaskSelection taskSelection;
     private MonthCalendar dateCalendar;
     private TaskForm taskForm;
-    private AlertDialog dailyEntryEditor;
+    private DailyEntryEditor dailyEntryEditor;
     private AlertDialog taskDeletionDialog;
     private AlertDialog backupProgress;
     private BackupJob backupJob;
@@ -200,6 +201,10 @@ public final class MainActivity extends Activity {
         }
         if (state != null && state.getBundle(TASK_DRAFT) != null) {
             new TaskForm().show(state.getBundle(TASK_DRAFT));
+        } else if (state != null && state.getBundle(DAILY_ENTRY_DRAFT) != null) {
+            Bundle draft = state.getBundle(DAILY_ENTRY_DRAFT);
+            LocalDate day = LocalDate.parse(draft.getString(SELECTED_DAY));
+            new DailyEntryEditor(day).show(draft.getString("body"), null);
         }
     }
 
@@ -237,6 +242,9 @@ public final class MainActivity extends Activity {
         if (taskForm != null && !taskForm.returning && taskForm.dialog.isShowing()) {
             state.putBundle(TASK_DRAFT, taskForm.saveDraft());
         }
+        if (dailyEntryEditor != null && !dailyEntryEditor.returning) {
+            state.putBundle(DAILY_ENTRY_DRAFT, dailyEntryEditor.saveDraft());
+        }
     }
 
     @Override
@@ -253,8 +261,7 @@ public final class MainActivity extends Activity {
             backupProgress.dismiss();
         }
         if (dailyEntryEditor != null) {
-            dailyEntryEditor.setOnDismissListener(null);
-            dailyEntryEditor.dismiss();
+            dailyEntryEditor.dialog.dismiss();
         }
         if (taskDeletionDialog != null) {
             taskDeletionDialog.dismiss();
@@ -306,14 +313,7 @@ public final class MainActivity extends Activity {
         Runnable updateSelectionHeader = addDailyTaskHeading();
         addTasks(page, day, today, task -> dailyTaskRow(task, day, isToday, updateSelectionHeader));
         if (!day.isAfter(today)) {
-            addSpaced(page, button(R.string.daily_entry, view -> showDailyEntry(day)), 20);
-            String body = store.dailyEntry(day);
-            TextView preview = body.isEmpty()
-                    ? label(getString(R.string.no_daily_entry), 16, R.attr.paletteMuted, false)
-                    : label(body, 16, R.attr.paletteInk, false);
-            preview.setMaxLines(3);
-            preview.setEllipsize(TextUtils.TruncateAt.END);
-            addSpaced(page, preview, 6);
+            addDailyEntryCard(day);
         }
         if (showAdd) {
             // Leave enough scrolling space to bring the last card above the floating button.
@@ -646,39 +646,169 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void showDailyEntry(LocalDate day) {
-        LinearLayout input = new LinearLayout(this);
-        input.setOrientation(LinearLayout.VERTICAL);
-        input.setPadding(dp(24), dp(8), dp(24), 0);
-        input.addView(label(format(day), 16, R.attr.paletteMuted, false));
+    private void addDailyEntryCard(LocalDate day) {
+        String body = store.dailyEntry(day);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(paletteColor(R.attr.paletteNote));
+        background.setCornerRadius(dp(14));
+        card.setBackground(new RippleDrawable(ColorStateList.valueOf(paletteColor(R.attr.paletteWash)),
+                background, null));
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.setTag(day);
+        card.setFocusable(true);
+        card.setOnClickListener(view -> new DailyEntryEditor(day).show(body, view));
+        card.addView(label(getString(R.string.daily_entry), 17, R.attr.paletteInk, true));
+        TextView preview = body.isEmpty()
+                ? label(getString(R.string.no_daily_entry), 14, R.attr.paletteMuted, false)
+                : label(body, 14, R.attr.paletteInk, false);
+        preview.setMaxLines(2);
+        preview.setEllipsize(TextUtils.TruncateAt.END);
+        addSpaced(card, preview, 4);
+        addSpaced(page, card, 17);
+    }
 
-        String savedBody = store.dailyEntry(day);
-        EditText entry = entryEditor(R.string.daily_entry_hint, savedBody, 4, 10);
-        addSpaced(input, entry, 6);
-        Runnable saveDraft = () -> {
-            String draft = entry.getText().toString();
-            if (!draft.equals(savedBody)) {
-                store.saveDailyEntry(day, draft);
+    private final class DailyEntryEditor {
+        private final LocalDate day;
+        private Dialog dialog;
+        private EditText entry;
+        private boolean returning;
+
+        DailyEntryEditor(LocalDate day) {
+            this.day = day;
+        }
+
+        void show(String body, View card) {
+            LinearLayout editor = new LinearLayout(MainActivity.this);
+            editor.setOrientation(LinearLayout.VERTICAL);
+            editor.setBackgroundColor(paletteColor(R.attr.paletteScreen));
+            LinearLayout header = new LinearLayout(MainActivity.this);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            header.setPaddingRelative(dp(8), dp(8), dp(20), 0);
+            header.addView(headerButton("←", R.string.save_and_return, view -> saveAndReturn(editor)));
+            TextView title = label(getString(R.string.daily_entry), 25, R.attr.paletteInk, true);
+            if (Build.VERSION.SDK_INT >= 28) {
+                title.setAccessibilityHeading(true);
             }
-        };
+            LinearLayout.LayoutParams titlePosition = new LinearLayout.LayoutParams(
+                    0, WRAP_CONTENT, 1);
+            titlePosition.setMarginStart(dp(8));
+            header.addView(title, titlePosition);
+            editor.addView(header);
 
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(R.string.daily_entry)
-                .setView(input)
-                .setPositiveButton(R.string.done, (ignored, which) -> saveDraft.run())
-                .setNegativeButton(android.R.string.cancel, null)
-                .setOnCancelListener(ignored -> saveDraft.run())
-                .create();
-        dialog.setCanceledOnTouchOutside(true);
-        dailyEntryEditor = dialog;
-        dialog.setOnDismissListener(ignored -> {
-            dailyEntryEditor = null;
+            LinearLayout contents = new LinearLayout(MainActivity.this);
+            contents.setOrientation(LinearLayout.VERTICAL);
+            contents.setPaddingRelative(dp(20), dp(8), dp(20), dp(20));
+            contents.addView(label(format(day, FormatStyle.FULL), 14, R.attr.paletteMuted, false));
+            entry = entryEditor(R.string.daily_entry_hint, body, 1, Integer.MAX_VALUE);
+            LinearLayout.LayoutParams entryPosition = new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1);
+            entryPosition.topMargin = dp(8);
+            contents.addView(entry, entryPosition);
+            editor.addView(contents, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
+
+            dialog = new Dialog(MainActivity.this, palette.themeResId) {
+                @Override
+                public void cancel() {
+                    saveAndReturn(editor);
+                }
+
+                @Override
+                public boolean dispatchTouchEvent(MotionEvent event) {
+                    return returning || super.dispatchTouchEvent(event);
+                }
+            };
+            dailyEntryEditor = this;
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            dialog.setTitle(R.string.daily_entry);
+            dialog.setCanceledOnTouchOutside(false);
+            dialog.setOnDismissListener(ignored -> dailyEntryEditor = null);
+            dialog.setContentView(editor);
+            Window window = dialog.getWindow();
+            applyWindowInsets(window, editor);
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setLayout(MATCH_PARENT, MATCH_PARENT);
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setWindowAnimations(0);
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                    | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            entry.requestFocus();
+            dialog.show();
+            if (card != null && ValueAnimator.areAnimatorsEnabled()) {
+                OneShotPreDrawListener.add(editor, () -> animateEditor(editor, card, true, dialog));
+            }
+        }
+
+        Bundle saveDraft() {
+            Bundle draft = new Bundle();
+            draft.putString(SELECTED_DAY, day.toString());
+            draft.putString("body", entry.getText().toString());
+            return draft;
+        }
+
+        private void saveAndReturn(View editor) {
+            if (returning) {
+                return;
+            }
+            returning = true;
+            String body = entry.getText().toString();
+            if (!body.equals(store.dailyEntry(day))) {
+                store.saveDailyEntry(day, body);
+            }
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(entry.getWindowToken(), 0);
+            if (!day.equals(currentDay(LocalDate.now()))) {
+                selectedDay = day;
+            }
             showDay();
-        });
-        entry.requestFocus();
-        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
-                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        dialog.show();
+            boolean animate = ValueAnimator.areAnimatorsEnabled();
+            OneShotPreDrawListener.add(page, () -> {
+                View card = page.findViewWithTag(day);
+                if (card != null) {
+                    card.requestRectangleOnScreen(new Rect(0, 0, card.getWidth(), card.getHeight()), true);
+                }
+                if (animate) {
+                    animateEditor(editor, card, false, dialog);
+                }
+            });
+            if (!animate) {
+                dialog.dismiss();
+            }
+        }
+    }
+
+    private void animateEditor(View form, View anchor, boolean opening, Dialog dialog) {
+        form.animate().cancel();
+        Rect visible = new Rect();
+        boolean anchored = anchor != null && anchor.isShown() && anchor.getLocalVisibleRect(visible);
+        float scaleX = 0.96f;
+        float scaleY = 0.96f;
+        float x = 0f;
+        float y = 0f;
+        if (anchored) {
+            int[] position = new int[2];
+            anchor.getLocationOnScreen(position);
+            visible.offset(position[0], position[1]);
+            // Use the layout position even if the opening animation is still in progress.
+            View parent = (View) form.getParent();
+            parent.getLocationOnScreen(position);
+            x = visible.exactCenterX() - position[0] - form.getLeft() - form.getWidth() / 2f;
+            y = visible.exactCenterY() - position[1] - form.getTop() - form.getHeight() / 2f;
+            scaleX = (float) visible.width() / form.getWidth();
+            scaleY = (float) visible.height() / form.getHeight();
+        }
+        float alpha = anchored ? 1f : 0f;
+        ViewPropertyAnimator motion = form.animate().setDuration(anchored ? 240 : 140);
+        if (opening) {
+            form.setTranslationX(x);
+            form.setTranslationY(y);
+            form.setScaleX(scaleX);
+            form.setScaleY(scaleY);
+            form.setAlpha(alpha);
+            motion.translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f).start();
+        } else {
+            motion.translationX(x).translationY(y).scaleX(scaleX).scaleY(scaleY).alpha(alpha)
+                    .withEndAction(dialog::dismiss).start();
+        }
     }
 
     private void showWeeklyEntry() {
@@ -1205,7 +1335,7 @@ public final class MainActivity extends Activity {
             window.setSoftInputMode(keyboard | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             dialog.show();
             if (row != null && ValueAnimator.areAnimatorsEnabled()) {
-                OneShotPreDrawListener.add(form, () -> animateEditor(form, row, true));
+                OneShotPreDrawListener.add(form, () -> animateEditor(form, row, true, dialog));
             }
             if (draft != null) {
                 int picker = draft.getInt("activePicker");
@@ -1237,44 +1367,9 @@ public final class MainActivity extends Activity {
             showDay();
             if (ValueAnimator.areAnimatorsEnabled()) {
                 OneShotPreDrawListener.add(page, () ->
-                        animateEditor(form, page.findViewWithTag(taskId), false));
+                        animateEditor(form, page.findViewWithTag(taskId), false, dialog));
             } else {
                 dialog.dismiss();
-            }
-        }
-
-        private void animateEditor(View form, View row, boolean opening) {
-            form.animate().cancel();
-            Rect visible = new Rect();
-            boolean anchored = row != null && row.isShown() && row.getLocalVisibleRect(visible);
-            float scaleX = 0.96f;
-            float scaleY = 0.96f;
-            float x = 0f;
-            float y = 0f;
-            if (anchored) {
-                int[] position = new int[2];
-                row.getLocationOnScreen(position);
-                visible.offset(position[0], position[1]);
-                // Use the layout position even if the opening animation is still in progress.
-                View parent = (View) form.getParent();
-                parent.getLocationOnScreen(position);
-                x = visible.exactCenterX() - position[0] - form.getLeft() - form.getWidth() / 2f;
-                y = visible.exactCenterY() - position[1] - form.getTop() - form.getHeight() / 2f;
-                scaleX = (float) visible.width() / form.getWidth();
-                scaleY = (float) visible.height() / form.getHeight();
-            }
-            float alpha = anchored ? 1f : 0f;
-            ViewPropertyAnimator motion = form.animate().setDuration(anchored ? 240 : 140);
-            if (opening) {
-                form.setTranslationX(x);
-                form.setTranslationY(y);
-                form.setScaleX(scaleX);
-                form.setScaleY(scaleY);
-                form.setAlpha(alpha);
-                motion.translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f).start();
-            } else {
-                motion.translationX(x).translationY(y).scaleX(scaleX).scaleY(scaleY).alpha(alpha)
-                        .withEndAction(dialog::dismiss).start();
             }
         }
 
