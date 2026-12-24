@@ -6,6 +6,7 @@ import static androidx.test.espresso.action.ViewActions.closeSoftKeyboard;
 import static androidx.test.espresso.action.ViewActions.longClick;
 import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.action.ViewActions.scrollTo;
+import static androidx.test.espresso.assertion.PositionAssertions.isAbove;
 import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
@@ -60,6 +61,7 @@ public class BackupWorkflowTest {
         LocalDate start = completion.minusDays(3);
         LocalDate due = completion.minusDays(2);
         String task = "Send the application";
+        String completedLast = "File the confirmation";
         String unfinished = "Pack lunch";
         String deletedFirst = "Old reminder";
         String deletedSecond = "Duplicate reminder";
@@ -76,8 +78,12 @@ public class BackupWorkflowTest {
 
         try {
             try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+                addTask(completedLast, start, due);
                 addTask(task, start, due);
                 openTaskEditor(task);
+                chooseTaskCompletion(null, completion);
+                saveTaskEdit();
+                openTaskEditor(completedLast);
                 chooseTaskCompletion(null, completion);
                 saveTaskEdit();
                 addTask(unfinished, start, null);
@@ -120,6 +126,8 @@ public class BackupWorkflowTest {
 
             try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
                 chooseDate(LocalDate.now(), completion);
+                onView(withText(unfinished)).check(isAbove(withText(completedLast)));
+                onView(withText(completedLast)).check(isAbove(withText(task)));
                 assertTaskText(task, "Completed Late");
                 assertTaskText(task, "Start Date: " + format(start, FormatStyle.MEDIUM));
                 assertTaskText(task, "Due Date: " + format(due, FormatStyle.MEDIUM));

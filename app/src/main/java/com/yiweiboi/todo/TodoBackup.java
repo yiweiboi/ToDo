@@ -26,6 +26,8 @@ import java.util.Set;
 final class TodoBackup {
     private static final String FORMAT = "todo-backup-1";
     private static final String COMPLETION_ORDER = "completion_order";
+    // Leave headroom for future completions even when importing hand-edited backups.
+    private static final long MAX_IMPORTED_COMPLETION_ORDER = Long.MAX_VALUE / 2;
     // These names are part of the v1 file format as well as the current SQLite schema.
     private static final List<Section> SECTIONS = Arrays.asList(
             new Section("tasks", Arrays.asList("id", "title", "start_date", "due_date", "completion_date",
@@ -67,8 +69,11 @@ final class TodoBackup {
                 writer.beginObject();
                 for (int i = 0; i < section.columns().size(); i++) {
                     String column = section.columns().get(i);
+                    if (column.equals(COMPLETION_ORDER) && rows.isNull(i)) {
+                        continue;
+                    }
                     writer.name(column);
-                    if (column.equals("id") || (column.equals(COMPLETION_ORDER) && !rows.isNull(i))) {
+                    if (column.equals("id") || column.equals(COMPLETION_ORDER)) {
                         writer.value(rows.getLong(i));
                     } else {
                         writer.value(rows.getString(i));
@@ -162,7 +167,7 @@ final class TodoBackup {
                             throw new IOException("Expected a completion order");
                         }
                         long order = Long.parseLong(reader.nextString());
-                        if (order <= 0) {
+                        if (order <= 0 || order > MAX_IMPORTED_COMPLETION_ORDER) {
                             throw new IOException("Invalid completion order");
                         }
                         row.put(column, order);

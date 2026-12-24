@@ -4,6 +4,7 @@ import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.PositionAssertions.isAbove;
+import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.ViewMatchers.isChecked;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
@@ -14,6 +15,7 @@ import static com.yiweiboi.todo.NavigationActions.withReviewDate;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskCompletion;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskDue;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskStart;
+import static com.yiweiboi.todo.TaskFormActions.inTask;
 import static com.yiweiboi.todo.TaskFormActions.openTaskEditor;
 import static com.yiweiboi.todo.TaskFormActions.replaceTaskTitle;
 import static com.yiweiboi.todo.TaskFormActions.saveTaskEdit;
@@ -102,7 +104,7 @@ public class TaskOrderingWorkflowTest {
             assertOrder(unfinished, latest, moved, earlier);
             onView(withReviewDate(saturday)).perform(click());
             assertOrder(unfinished, latest, moved, earlier);
-            onView(taskCheck(latest)).check(matches(not(isChecked())));
+            onView(inTask(latest, "Completed")).check(doesNotExist());
 
             onView(withText("Back")).perform(scrollTo(), click());
             setCompletion(moved, saturday, sunday);
@@ -110,7 +112,7 @@ public class TaskOrderingWorkflowTest {
             assertOrder(unfinished, moved, latest, earlier);
             onView(withReviewDate(saturday)).perform(click());
             assertOrder(unfinished, latest, moved, earlier);
-            onView(taskCheck(moved)).check(matches(not(isChecked())));
+            onView(inTask(moved, "Completed")).check(doesNotExist());
         }
     }
 
