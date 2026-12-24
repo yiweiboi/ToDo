@@ -43,6 +43,8 @@
     <string name="done">Done</string>
     <string name="tasks">Tasks</string>
     <string name="add_task">Add task</string>
+    <string name="save_task">Save task</string>
+    <string name="close_task_capture">Close task capture</string>
     <string name="add">Add</string>
     <string name="task_title">Task title</string>
     <string name="title_required">Enter a task title</string>

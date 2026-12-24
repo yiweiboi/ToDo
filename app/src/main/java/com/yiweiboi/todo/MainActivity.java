@@ -10,8 +10,10 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.res.ColorStateList;
 import android.database.sqlite.SQLiteException;
+import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
@@ -33,6 +35,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.RadioButton;
@@ -70,9 +73,12 @@ public final class MainActivity extends Activity {
     private static final String APPEARANCE_PALETTE = "appearancePalette";
     private static final int EXPORT_BACKUP = 1;
     private static final int RESTORE_BACKUP = 2;
+    private static final int ADD_BUTTON_SIZE = 56;
+    private static final int ADD_BUTTON_MARGIN = 16;
 
     private TodoStore store;
     private ScrollView scroll;
+    private ImageButton addTaskButton;
     private LinearLayout page;
     private DrawerLayout drawer;
     private Runnable collapseAppearance;
@@ -150,7 +156,19 @@ public final class MainActivity extends Activity {
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(20), dp(20), dp(20), dp(24));
         scroll.addView(page);
-        screen.addView(scroll, new LinearLayout.LayoutParams(
+        FrameLayout body = new FrameLayout(this);
+        body.addView(scroll, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        addTaskButton = captureButton(R.drawable.ic_add_task, R.string.add_task,
+                ADD_BUTTON_SIZE / 2, view -> new TaskForm().show(null));
+        addTaskButton.setElevation(dp(4));
+        addTaskButton.setVisibility(View.GONE);
+        FrameLayout.LayoutParams addPosition = new FrameLayout.LayoutParams(
+                dp(ADD_BUTTON_SIZE), dp(ADD_BUTTON_SIZE), Gravity.BOTTOM | Gravity.RIGHT);
+        addPosition.rightMargin = dp(ADD_BUTTON_MARGIN);
+        addPosition.bottomMargin = dp(ADD_BUTTON_MARGIN);
+        body.addView(addTaskButton, addPosition);
+        screen.addView(body, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         FrameLayout root = new FrameLayout(this);
         addDrawer(root, screen);
@@ -271,11 +289,13 @@ public final class MainActivity extends Activity {
         }
         updateBackCallback();
         boolean isToday = day.equals(today);
+        boolean showAdd = isToday && taskSelection == null;
+        addTaskButton.setVisibility(showAdd ? View.VISIBLE : View.GONE);
         page.removeAllViews();
 
         dayTitle.setText(relativeDayTitle(today, day));
         dayDate.setText(format(day));
-        Runnable updateSelectionHeader = addDailyTaskHeading(isToday);
+        Runnable updateSelectionHeader = addDailyTaskHeading();
         addTasks(page, day, today, task -> dailyTaskRow(task, day, isToday, updateSelectionHeader));
         if (!day.isAfter(today)) {
             addSpaced(page, button(R.string.daily_entry, view -> showDailyEntry(day)), 20);
@@ -287,9 +307,13 @@ public final class MainActivity extends Activity {
             preview.setEllipsize(TextUtils.TruncateAt.END);
             addSpaced(page, preview, 6);
         }
+        if (showAdd) {
+            // Leave enough scrolling space to bring the last card above the floating button.
+            page.addView(new View(this), 1, dp(ADD_BUTTON_SIZE + ADD_BUTTON_MARGIN));
+        }
     }
 
-    private Runnable addDailyTaskHeading(boolean isToday) {
+    private Runnable addDailyTaskHeading() {
         TaskSelection selection = taskSelection;
         boolean selecting = selection != null;
         LinearLayout header = new LinearLayout(this);
@@ -302,14 +326,6 @@ public final class MainActivity extends Activity {
         title.addView(count);
         header.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
 
-        // Measure both action layouts so switching modes keeps the rows below the heading in place.
-        FrameLayout actions = new FrameLayout(this);
-        if (isToday) {
-            Button add = button(R.string.add, view -> new TaskForm().show(null));
-            add.setVisibility(selecting ? View.INVISIBLE : View.VISIBLE);
-            actions.addView(add, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL));
-        }
         LinearLayout selectionActions = new LinearLayout(this);
         selectionActions.setGravity(Gravity.CENTER_VERTICAL);
         Button delete = button(R.string.delete,
@@ -321,9 +337,7 @@ public final class MainActivity extends Activity {
         exit.setMinimumWidth(0);
         selectionActions.addView(exit, dp(48), LinearLayout.LayoutParams.WRAP_CONTENT);
         selectionActions.setVisibility(selecting ? View.VISIBLE : View.INVISIBLE);
-        actions.addView(selectionActions, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL));
-        header.addView(actions);
+        header.addView(selectionActions);
         page.addView(header);
 
         count.setVisibility(selecting ? View.VISIBLE : View.INVISIBLE);
@@ -487,6 +501,7 @@ public final class MainActivity extends Activity {
     private void setDailyNavigation(boolean enabled) {
         if (!enabled) {
             taskSelection = null;
+            addTaskButton.setVisibility(View.GONE);
         }
         dailyHeader.setVisibility(enabled ? View.VISIBLE : View.GONE);
         drawer.setDrawerLockMode(enabled ? DrawerLayout.LOCK_MODE_UNLOCKED
@@ -1036,6 +1051,9 @@ public final class MainActivity extends Activity {
         private void show(String initialTitle, Bundle draft) {
             boolean editing = taskId != null;
             dialog = new Dialog(MainActivity.this, palette.themeResId);
+            if (!editing) {
+                dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            }
             dialog.setTitle(editing ? R.string.edit_task : R.string.add_task);
             dialog.setCanceledOnTouchOutside(false);
             taskForm = this;
@@ -1044,10 +1062,12 @@ public final class MainActivity extends Activity {
             LinearLayout form = new LinearLayout(MainActivity.this);
             form.setOrientation(LinearLayout.VERTICAL);
             LinearLayout actions = new LinearLayout(MainActivity.this);
-            actions.setPadding(dp(16), dp(8), dp(16), 0);
-            actions.addView(button(android.R.string.cancel, view -> dialog.dismiss()));
-            actions.addView(new View(MainActivity.this), new LinearLayout.LayoutParams(0, 0, 1));
-            form.addView(actions);
+            if (editing) {
+                actions.setPadding(dp(16), dp(8), dp(16), 0);
+                actions.addView(button(android.R.string.cancel, view -> dialog.dismiss()));
+                actions.addView(new View(MainActivity.this), new LinearLayout.LayoutParams(0, 0, 1));
+                form.addView(actions);
+            }
 
             LinearLayout input = new LinearLayout(MainActivity.this);
             input.setOrientation(LinearLayout.VERTICAL);
@@ -1057,11 +1077,25 @@ public final class MainActivity extends Activity {
             title.setHint(R.string.task_title);
             title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
             title.setSingleLine(true);
+            title.setTextSize(19);
+            title.setMinHeight(dp(48));
             if (initialTitle != null) {
                 title.setText(initialTitle);
                 title.setSelection(title.length());
             }
-            addSpaced(input, title, 0);
+            if (editing) {
+                addSpaced(input, title, 0);
+            } else {
+                actions.setGravity(Gravity.CENTER_VERTICAL);
+                actions.addView(title, new LinearLayout.LayoutParams(0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+                ImageButton save = captureButton(R.drawable.ic_save_task, R.string.save_task,
+                        10, view -> submitCapture(false));
+                LinearLayout.LayoutParams square = new LinearLayout.LayoutParams(dp(48), dp(48));
+                square.setMarginStart(dp(10));
+                actions.addView(save, square);
+                addSpaced(input, actions, 0);
+            }
 
             error = label("", 14, R.attr.paletteError, false);
             error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -1081,32 +1115,39 @@ public final class MainActivity extends Activity {
             }
             addSpaced(input, error, 6);
 
-            actions.addView(button(editing ? R.string.done : R.string.add, view -> {
-                String enteredTitle = title.getText().toString();
-                String newTitle = enteredTitle.equals(originalTitle) ? null : enteredTitle.trim();
-                if (newTitle != null && newTitle.codePoints().allMatch(
-                        c -> Character.isWhitespace(c) || Character.isSpaceChar(c))) {
-                    title.requestFocus();
-                    title.setError(getString(R.string.title_required));
-                    return;
-                }
-                if (save(newTitle)) {
-                    dialog.dismiss();
-                    showDay();
-                }
-            }));
+            if (editing) {
+                actions.addView(button(R.string.done, view -> submitEdit()));
+            }
 
             ScrollView contents = new ScrollView(MainActivity.this);
             contents.addView(input);
+            if (!editing) {
+                View outside = new View(MainActivity.this);
+                outside.setContentDescription(getString(R.string.close_task_capture));
+                outside.setOnClickListener(view -> submitCapture(true));
+                form.addView(outside, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, dp(32), 1));
+                contents.setBackground(Palette.sheetSurface(MainActivity.this));
+            }
             form.addView(contents, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    editing ? 0 : LinearLayout.LayoutParams.WRAP_CONTENT, editing ? 1 : 0));
             dialog.setContentView(form);
-            applyWindowInsets(dialog.getWindow(), form);
+            Window window = dialog.getWindow();
+            applyWindowInsets(window, form);
+            if (!editing) {
+                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                window.setLayout(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.MATCH_PARENT);
+                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                window.setDimAmount(0.36f);
+                window.setWindowAnimations(R.style.MonthPickerAnimation);
+            }
             title.requestFocus();
             int keyboard = draft != null ? WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED
                     : editing ? WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
                     : WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE;
-            dialog.getWindow().setSoftInputMode(keyboard | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            window.setSoftInputMode(keyboard | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             dialog.show();
             if (draft != null) {
                 int picker = draft.getInt("activePicker");
@@ -1118,6 +1159,51 @@ public final class MainActivity extends Activity {
                     openCompletionCalendar(draft.getBundle("calendar"));
                 }
             }
+        }
+
+        private void submitEdit() {
+            String enteredTitle = title.getText().toString();
+            String newTitle = enteredTitle.equals(originalTitle) ? null : enteredTitle.trim();
+            if (newTitle != null && newTitle.codePoints().allMatch(
+                    c -> Character.isWhitespace(c) || Character.isSpaceChar(c))) {
+                title.requestFocus();
+                title.setError(getString(R.string.title_required));
+                return;
+            }
+            if (save(newTitle)) {
+                dialog.dismiss();
+                showDay();
+            }
+        }
+
+        private void submitCapture(boolean closeSheet) {
+            String enteredTitle = title.getText().toString();
+            if (enteredTitle.codePoints().allMatch(
+                    c -> Character.isWhitespace(c) || Character.isSpaceChar(c))) {
+                if (closeSheet) {
+                    dialog.dismiss();
+                } else {
+                    title.requestFocus();
+                    title.setError(getString(R.string.title_required));
+                }
+                return;
+            }
+            if (!save(enteredTitle.trim())) {
+                return;
+            }
+            if (closeSheet) {
+                dialog.dismiss();
+            } else {
+                chosenStartDate = null;
+                dueDate = null;
+                updateStartDate();
+                due.setText(taskDate(R.string.due_date, null));
+                error.setVisibility(View.GONE);
+                title.setText("");
+                title.setError(null);
+                title.requestFocus();
+            }
+            showDay();
         }
 
         Bundle saveDraft() {
@@ -1247,6 +1333,23 @@ public final class MainActivity extends Activity {
         button.setText(text);
         button.setAllCaps(false);
         button.setTextColor(paletteColor(R.attr.paletteAccent));
+        button.setOnClickListener(action);
+        return button;
+    }
+
+    private ImageButton captureButton(int icon, int description, int radius,
+                                      View.OnClickListener action) {
+        ImageButton button = new ImageButton(this);
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(paletteColor(R.attr.paletteAccent));
+        shape.setCornerRadius(dp(radius));
+        ColorStateList ripple = ColorStateList.valueOf(paletteColor(R.attr.paletteWash));
+        button.setBackground(new RippleDrawable(ripple, shape, null));
+        button.setImageResource(icon);
+        button.setImageTintList(ColorStateList.valueOf(paletteColor(R.attr.paletteOnAccent)));
+        button.setScaleType(ImageButton.ScaleType.CENTER);
+        button.setPadding(0, 0, 0, 0);
+        button.setContentDescription(getString(description));
         button.setOnClickListener(action);
         return button;
     }

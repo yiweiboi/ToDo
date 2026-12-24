@@ -23,7 +23,7 @@ final class TaskFormActions {
     private TaskFormActions() {}
 
     static void startTaskDraft(String title) {
-        onView(withText("Add")).perform(scrollTo(), click());
+        onView(withContentDescription("Add task")).perform(click());
         replaceTaskTitle(title);
     }
 
@@ -69,7 +69,7 @@ final class TaskFormActions {
     }
 
     static void addTask() {
-        onView(withText("Add")).inRoot(isDialog()).perform(click());
+        onView(withContentDescription("Close task capture")).inRoot(isDialog()).perform(click());
     }
 
     static void saveTaskEdit() {

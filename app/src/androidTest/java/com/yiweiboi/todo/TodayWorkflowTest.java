@@ -4,7 +4,6 @@ import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.Espresso.pressBack;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.action.ViewActions.longClick;
-import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
@@ -78,15 +77,15 @@ public class TodayWorkflowTest {
     }
 
     @Test
-    public void rejectBlankTitleAndDiscardTheDraftOnCancel() {
+    public void rejectBlankTitleOnSaveAndDiscardTheDraftOnBack() {
         String task = "Cancelled capture " + UUID.randomUUID();
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             startTaskDraft("   ");
-            addTask();
+            onView(withContentDescription("Save task")).inRoot(isDialog()).perform(click());
             onView(withId(R.id.task_title)).inRoot(isDialog())
-                    .check(matches(hasErrorText("Enter a task title")))
-                    .perform(replaceText(task));
-            onView(withText("Cancel")).inRoot(isDialog()).perform(click());
+                    .check(matches(hasErrorText("Enter a task title")));
+            replaceTaskTitle(task);
+            pressBack();
             onView(withText(task)).check(doesNotExist());
             app.recreate();
             onView(withText(task)).check(doesNotExist());

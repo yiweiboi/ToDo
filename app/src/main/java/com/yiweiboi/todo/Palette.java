@@ -30,14 +30,17 @@ enum Palette {
         return BLUE;
     }
 
-    static void placeSheet(AlertDialog dialog) {
-        Window window = dialog.getWindow();
-        Context context = dialog.getContext();
+    static GradientDrawable sheetSurface(Context context) {
         float radius = 19 * context.getResources().getDisplayMetrics().density;
         GradientDrawable surface = new GradientDrawable();
         surface.setColor(color(context, R.attr.paletteSurface));
         surface.setCornerRadii(new float[]{radius, radius, radius, radius, 0, 0, 0, 0});
-        window.setBackgroundDrawable(surface);
+        return surface;
+    }
+
+    static void placeSheet(AlertDialog dialog) {
+        Window window = dialog.getWindow();
+        window.setBackgroundDrawable(sheetSurface(dialog.getContext()));
         window.setGravity(Gravity.BOTTOM);
         window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.WRAP_CONTENT);
