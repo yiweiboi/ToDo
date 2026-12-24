@@ -353,7 +353,7 @@ public final class MainActivity extends Activity {
         LinearLayout navigation = new LinearLayout(this);
         navigation.setGravity(Gravity.CENTER_VERTICAL);
         dailyHeader.addView(navigation);
-        navigation.addView(headerButton("☰", R.string.open_menu, view -> drawer.openDrawer(Gravity.LEFT, false)));
+        navigation.addView(headerButton("☰", R.string.open_menu, view -> drawer.openDrawer(Gravity.LEFT)));
         navigation.addView(headerButton("‹", R.string.previous_day, view -> stepDay(-1)));
         dayDate = label("", 16, R.attr.paletteMuted, false);
         dayDate.setGravity(Gravity.CENTER);
