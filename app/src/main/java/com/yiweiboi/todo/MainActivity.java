@@ -1170,7 +1170,12 @@ public final class MainActivity extends Activity {
         }
 
         private void openCompletionCalendar(Bundle position) {
-            LocalDate initial = completionDate == null ? LocalDate.now() : completionDate;
+            LocalDate today = LocalDate.now();
+            LocalDate start = effectiveStartDate();
+            LocalDate initial = completionDate;
+            if (initial == null) {
+                initial = start.isAfter(today) ? start : today;
+            }
             openCalendar(R.string.choose_completion_date, initial, picked -> {
                 completionDate = picked;
                 completion.setText(taskDate(R.string.completion_date, completionDate));
@@ -1184,7 +1189,9 @@ public final class MainActivity extends Activity {
                 error.setVisibility(View.GONE);
             };
             activePicker = caption;
-            dateCalendar = new MonthCalendar(MainActivity.this, initial, LocalDate.now(), position);
+            LocalDate earliest = caption == R.string.choose_start_date ? null : effectiveStartDate();
+            dateCalendar = new MonthCalendar(MainActivity.this, initial, LocalDate.now(), position,
+                    earliest, caption == R.string.choose_completion_date);
             dateCalendar.show(caption, selectDate, () -> {
                 activePicker = 0;
                 dateCalendar = null;

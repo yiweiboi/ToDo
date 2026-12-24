@@ -1,5 +1,6 @@
 package com.yiweiboi.todo;
 
+import android.animation.ValueAnimator;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
@@ -37,10 +38,13 @@ final class MonthCalendar {
     private final DateTimeFormatter monthFormat;
     private final DateTimeFormatter dateFormat;
     private final Locale locale;
+    private final LocalDate earliest;
+    private final boolean stopAtToday;
+    private final LocalDate initialDate;
     private LocalDate today;
-    private LocalDate selection;
     private YearMonth month;
     private AlertDialog dialog;
+    private Consumer<LocalDate> onDateSelected;
     private Button previous;
     private Button next;
     private TextView heading;
@@ -49,13 +53,16 @@ final class MonthCalendar {
     private Button selectedButton;
 
     MonthCalendar(Context context, LocalDate initial, LocalDate today) {
-        this(context, initial, today, null);
+        this(context, initial, today, null, null, false);
     }
 
-    MonthCalendar(Context context, LocalDate initial, LocalDate today, Bundle position) {
+    MonthCalendar(Context context, LocalDate initial, LocalDate today, Bundle position,
+                  LocalDate earliest, boolean stopAtToday) {
         this.context = context;
         this.today = today;
-        selection = position == null ? initial : LocalDate.parse(position.getString("selection"));
+        this.earliest = earliest;
+        this.stopAtToday = stopAtToday;
+        initialDate = initial;
         month = position == null ? YearMonth.from(initial) : YearMonth.parse(position.getString("month"));
         locale = context.getResources().getConfiguration().getLocales().get(0);
         monthFormat = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "yMMMM"), locale);
@@ -64,16 +71,15 @@ final class MonthCalendar {
 
     Bundle savePosition() {
         Bundle position = new Bundle();
-        position.putString("selection", selection.toString());
         position.putString("month", month.toString());
         return position;
     }
 
-    void show(int title, Consumer<LocalDate> onConfirmed, Runnable onDismissed) {
-        show(title, onConfirmed, onDismissed, null);
+    void show(int title, Consumer<LocalDate> onDateSelected, Runnable onDismissed) {
+        show(title, onDateSelected, onDismissed, null);
     }
 
-    void show(int title, Consumer<LocalDate> onConfirmed, Runnable onDismissed, Runnable onCleared) {
+    void show(int title, Consumer<LocalDate> onDateSelected, Runnable onDismissed, Runnable onCleared) {
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
         int inset = dp(12);
@@ -110,15 +116,19 @@ final class MonthCalendar {
 
         AlertDialog.Builder builder = new AlertDialog.Builder(context)
                 .setTitle(title)
-                .setView(content)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.confirm_date, (ignored, which) -> onConfirmed.accept(selection));
+                .setView(content);
         if (onCleared != null) {
             builder.setNeutralButton(R.string.clear_date, (ignored, which) -> onCleared.run());
         }
-        dialog = builder.show();
+        dialog = builder.create();
+        Palette.placeSheet(dialog);
+        dialog.getWindow().setWindowAnimations(
+                ValueAnimator.areAnimatorsEnabled() ? R.style.MonthPickerAnimation : 0);
+        dialog.setCanceledOnTouchOutside(true);
         dialog.setOnDismissListener(ignored -> onDismissed.run());
+        this.onDateSelected = onDateSelected;
         showMonth();
+        dialog.show();
     }
 
     void dismiss() {
@@ -130,11 +140,8 @@ final class MonthCalendar {
         if (today.equals(newToday)) {
             return;
         }
-        Button oldMarker = days.findViewWithTag(today);
-        setDateLabel(oldMarker, today, false);
         today = newToday;
-        Button newMarker = days.findViewWithTag(today);
-        setDateLabel(newMarker, today, true);
+        showMonth();
     }
 
     private Button monthButton(String label, int description, int increment) {
@@ -154,7 +161,6 @@ final class MonthCalendar {
         heading.setText(monthFormat.format(month));
         previous.setEnabled(month.isAfter(FIRST_MONTH));
         next.setEnabled(month.isBefore(LAST_MONTH));
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(month.equals(YearMonth.from(selection)));
 
         days.removeAllViews();
         selectedButton = null;
@@ -187,21 +193,24 @@ final class MonthCalendar {
         button.setPadding(0, 0, 0, 0);
         button.setTag(date);
         setDateLabel(button, date, date.equals(today));
-        boolean isSelected = date.equals(selection);
+        boolean available = isSelectable(date);
+        button.setEnabled(available);
+        button.setAlpha(available ? 1f : 0.38f);
+        boolean isSelected = available && date.equals(initialDate);
         styleDate(button, isSelected);
         if (isSelected) {
             selectedButton = button;
         }
         button.setOnClickListener(view -> {
-            if (selectedButton != null) {
-                styleDate(selectedButton, false);
-            }
-            selection = date;
-            selectedButton = button;
-            styleDate(button, true);
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+            onDateSelected.accept(date);
+            dialog.dismiss();
         });
         return button;
+    }
+
+    private boolean isSelectable(LocalDate date) {
+        return (earliest == null || !date.isBefore(earliest))
+                && (!stopAtToday || !date.isAfter(today));
     }
 
     private void setDateLabel(Button button, LocalDate date, boolean isToday) {

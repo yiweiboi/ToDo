@@ -13,6 +13,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.hasDescendant;
 import static androidx.test.espresso.matcher.ViewMatchers.hasErrorText;
 import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.isEnabled;
 import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
@@ -31,6 +32,7 @@ import static com.yiweiboi.todo.TaskFormActions.replaceTaskTitle;
 import static com.yiweiboi.todo.TaskFormActions.saveTaskEdit;
 import static com.yiweiboi.todo.TaskFormActions.startTaskDraft;
 import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertEquals;
 
 import android.view.View;
@@ -92,7 +94,7 @@ public class TodayWorkflowTest {
     }
 
     @Test
-    public void cancelCalendarSelectionAndClearDueDateBeforeAdding() {
+    public void dismissCalendarOutsideAndClearDueDateBeforeAdding() {
         LocalDate today = LocalDate.now();
         LocalDate due = today.plusMonths(1);
         String task = "Cleared deadline " + UUID.randomUUID();
@@ -103,8 +105,9 @@ public class TodayWorkflowTest {
             startTaskDraft(task);
             chooseTaskDue(null, today, due);
             onView(withText(dueValue)).inRoot(isDialog()).perform(scrollTo(), click());
-            CalendarActions.tapDate(due.getDayOfMonth() == 1 ? due.plusDays(1) : due.minusDays(1));
-            onView(withText("Cancel")).inRoot(isDialog()).perform(click());
+            CalendarActions.browseMonths(due, due.plusMonths(1));
+            CalendarActions.dismissOutside();
+            onView(withId(R.id.task_title)).inRoot(isDialog()).check(matches(withText(task)));
             onView(withText(dueValue)).inRoot(isDialog()).perform(scrollTo(), click());
             onView(withText("Clear")).inRoot(isDialog()).perform(click());
             onView(withText("Due Date: Not set")).inRoot(isDialog()).check(matches(isDisplayed()));
@@ -116,7 +119,7 @@ public class TodayWorkflowTest {
     }
 
     @Test
-    public void recreateWhileChoosingAStartDateKeepsTheDraftAndCalendarSelection() {
+    public void recreateWhileBrowsingStartDatesKeepsTheDraftAndMonth() {
         LocalDate today = LocalDate.now();
         LocalDate start = today.plusMonths(1);
         LocalDate due = start.plusDays(2);
@@ -128,10 +131,8 @@ public class TodayWorkflowTest {
             onView(withText("Start Date: " + fullTaskDate(today))).inRoot(isDialog())
                     .perform(scrollTo(), click());
             CalendarActions.browseMonths(today, start);
-            CalendarActions.tapDate(start);
-
             app.recreate();
-            onView(withText("Confirm")).inRoot(isDialog()).perform(click());
+            CalendarActions.tapDate(start);
             onView(withId(R.id.task_title)).inRoot(isDialog()).check(matches(withText(task)));
             onView(withText("Start Date: " + fullTaskDate(start))).inRoot(isDialog())
                     .check(matches(isDisplayed()));
@@ -261,15 +262,13 @@ public class TodayWorkflowTest {
             assertTaskText(task, "Incomplete", "Start Date: " + start.format(dateFormat));
 
             openTaskEditor(task);
-            chooseTaskCompletion(null, scheduled);
-            saveTaskEdit();
-            onView(withText("Completion Date cannot be in the future")).inRoot(isDialog())
-                    .check(matches(isDisplayed()));
-            chooseTaskCompletion(scheduled, start.minusDays(1));
-            saveTaskEdit();
-            onView(withText("Completion Date cannot be before Start Date")).inRoot(isDialog())
-                    .check(matches(isDisplayed()));
-            chooseTaskCompletion(start.minusDays(1), completion);
+            openUnsetDate("Completion Date");
+            assertDateUnavailable(today, scheduled);
+            assertDateUnavailable(scheduled, start.minusDays(1));
+            CalendarActions.selectDate(start.minusDays(1), completion);
+            onView(withText("Completion Date: " + fullTaskDate(completion))).inRoot(isDialog())
+                    .perform(scrollTo()).check(matches(isDisplayed()));
+            onView(withId(R.id.task_title)).inRoot(isDialog()).check(matches(withText(task)));
             saveTaskEdit();
             onView(withText(task)).check(doesNotExist());
 
@@ -305,11 +304,9 @@ public class TodayWorkflowTest {
 
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             startTaskDraft(task);
-            chooseTaskDue(null, today, today.minusDays(1));
-            addTask();
-            onView(withText("Due Date cannot be before Start Date")).inRoot(isDialog())
-                    .check(matches(isDisplayed()));
-            chooseTaskDue(today.minusDays(1), today, today);
+            openUnsetDate("Due Date");
+            assertDateUnavailable(today, today.minusDays(1));
+            CalendarActions.selectDate(today.minusDays(1), today);
             addTask();
             assertTaskText(task, "Incomplete", dueDate);
             onView(inTask(task, "Due today")).perform(scrollTo()).check(matches(isDisplayed()));
@@ -584,4 +581,13 @@ public class TodayWorkflowTest {
         return allOf(withText(text), isDescendantOfA(allOf(withId(R.id.task_row),
                 hasDescendant(withText(title)))));
     }
+    private void openUnsetDate(String field) {
+        onView(withText(field + ": Not set")).inRoot(isDialog()).perform(scrollTo(), click());
+    }
+
+    private void assertDateUnavailable(LocalDate source, LocalDate invalid) {
+        CalendarActions.browseMonths(source, invalid);
+        CalendarActions.dateCell(invalid).perform(scrollTo()).check(matches(not(isEnabled())));
+    }
+
 }

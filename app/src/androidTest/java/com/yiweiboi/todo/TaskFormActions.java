@@ -12,7 +12,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.CalendarActions.calendarLocale;
-import static com.yiweiboi.todo.CalendarActions.selectAndConfirm;
+import static com.yiweiboi.todo.CalendarActions.selectDate;
 import static org.hamcrest.Matchers.allOf;
 
 import java.time.LocalDate;
@@ -45,17 +45,17 @@ final class TaskFormActions {
 
     static void chooseTaskStart(LocalDate current, LocalDate target) {
         openTaskDate("Start Date", current);
-        selectAndConfirm(current, target);
+        selectDate(current, target);
     }
 
     static void chooseTaskDue(LocalDate current, LocalDate start, LocalDate target) {
         openTaskDate("Due Date", current);
-        selectAndConfirm(current == null ? start : current, target);
+        selectDate(current == null ? start : current, target);
     }
 
     static void chooseTaskCompletion(LocalDate current, LocalDate target) {
         openTaskDate("Completion Date", current);
-        selectAndConfirm(current == null ? LocalDate.now() : current, target);
+        selectDate(current == null ? LocalDate.now() : current, target);
     }
 
     static void clearTaskDate(String field, LocalDate current) {

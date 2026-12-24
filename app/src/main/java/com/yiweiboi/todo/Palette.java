@@ -1,6 +1,11 @@
 package com.yiweiboi.todo;
 
+import android.app.AlertDialog;
 import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.Window;
+import android.view.WindowManager;
 import android.util.TypedValue;
 
 enum Palette {
@@ -23,6 +28,20 @@ enum Palette {
             }
         }
         return BLUE;
+    }
+
+    static void placeSheet(AlertDialog dialog) {
+        Window window = dialog.getWindow();
+        Context context = dialog.getContext();
+        float radius = 19 * context.getResources().getDisplayMetrics().density;
+        GradientDrawable surface = new GradientDrawable();
+        surface.setColor(color(context, R.attr.paletteSurface));
+        surface.setCornerRadii(new float[]{radius, radius, radius, radius, 0, 0, 0, 0});
+        window.setBackgroundDrawable(surface);
+        window.setGravity(Gravity.BOTTOM);
+        window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT);
+        window.setDimAmount(0.36f);
     }
 
     static int color(Context context, int attribute) {

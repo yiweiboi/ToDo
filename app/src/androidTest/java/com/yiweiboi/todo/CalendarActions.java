@@ -1,14 +1,21 @@
 package com.yiweiboi.todo;
 
 import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.action.Tap.SINGLE;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.action.ViewActions.scrollTo;
+import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
+import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.isRoot;
 import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
-import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
+import static org.hamcrest.Matchers.allOf;
 
 import androidx.test.espresso.ViewInteraction;
+import androidx.test.espresso.action.GeneralClickAction;
+import androidx.test.espresso.action.Press;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import java.time.LocalDate;
@@ -23,13 +30,27 @@ final class CalendarActions {
 
     static void chooseDate(LocalDate source, LocalDate target) {
         openDestination("Choose Date");
-        selectAndConfirm(source, target);
+        selectDate(source, target);
     }
 
-    static void selectAndConfirm(LocalDate source, LocalDate target) {
+    static void selectDate(LocalDate source, LocalDate target) {
         browseMonths(source, target);
         tapDate(target);
-        onView(withText("Confirm")).inRoot(isDialog()).perform(click());
+    }
+
+    static void assertNoConfirmationControls() {
+        onView(allOf(withId(android.R.id.button1), isDisplayed())).inRoot(isDialog())
+                .check(doesNotExist());
+        onView(allOf(withId(android.R.id.button2), isDisplayed())).inRoot(isDialog())
+                .check(doesNotExist());
+    }
+
+    static void dismissOutside() {
+        onView(isRoot()).inRoot(isDialog()).perform(new GeneralClickAction(SINGLE, sheet -> {
+            int[] location = new int[2];
+            sheet.getLocationOnScreen(location);
+            return new float[]{location[0] + sheet.getWidth() / 2f, location[1] / 2f};
+        }, Press.FINGER));
     }
 
     static void browseMonths(LocalDate source, LocalDate target) {

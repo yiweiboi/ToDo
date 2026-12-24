@@ -46,7 +46,7 @@ import java.util.TimeZone;
 @RunWith(AndroidJUnit4.class)
 public class NavigationWorkflowTest {
     @Test
-    public void drawerCalendarConfirmsALeapDayAndDiscardsCanceledDates() {
+    public void drawerCalendarSelectsALeapDayAndDismissesWithoutChanges() {
         LocalDate today = LocalDate.now();
         int leapYear = today.getYear();
         while (!Year.isLeap(leapYear) || !LocalDate.of(leapYear, 2, 29).isAfter(today)) {
@@ -71,9 +71,8 @@ public class NavigationWorkflowTest {
                 onView(withText(weekday.getDisplayName(TextStyle.SHORT, locale))).inRoot(isDialog())
                         .check(matches(isDisplayed()));
             }
+            CalendarActions.assertNoConfirmationControls();
             CalendarActions.tapDate(leapDay);
-            dateCell(leapDay).check(matches(isSelected()));
-            onView(withText("Confirm")).inRoot(isDialog()).perform(click());
             String title = ChronoUnit.DAYS.between(today, leapDay) == 1 ? "Tomorrow"
                     : ChronoUnit.DAYS.between(today, leapDay) + " days from today";
             assertDay(title, leapDay);
@@ -83,13 +82,11 @@ public class NavigationWorkflowTest {
             dateCell(leapDay).perform(scrollTo())
                     .check(matches(allOf(isDisplayed(), isSelected())));
             CalendarActions.browseMonths(leapDay, leapDay.plusMonths(1));
-            CalendarActions.tapDate(leapDay.plusDays(1));
-            onView(withId(android.R.id.button2)).inRoot(isDialog()).perform(click());
+            CalendarActions.dismissOutside();
             assertDay(title, leapDay);
 
             openDestination("Choose Date");
             CalendarActions.browseMonths(leapDay, leapDay.minusMonths(1));
-            CalendarActions.tapDate(leapDay.minusMonths(1));
             pressBack();
             assertDay(title, leapDay);
         }
@@ -111,7 +108,7 @@ public class NavigationWorkflowTest {
             LocalDate newToday = source.plusDays(1);
             CalendarActions.browseMonths(source, newToday);
             dateCell(newToday).perform(scrollTo()).check(matches(isDisplayed()));
-            onView(withId(android.R.id.button2)).inRoot(isDialog()).perform(click());
+            CalendarActions.dismissOutside();
             assertDay("Yesterday", source);
         } finally {
             TimeZone.setDefault(originalZone);
