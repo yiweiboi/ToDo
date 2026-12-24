@@ -5,15 +5,19 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 
 final class NavigationTransition extends FrameLayout {
     private final View screen;
+    private final Paint shade = new Paint();
     private ValueAnimator motion;
     private Bitmap outgoing;
     private float outgoingX;
+    private float progress;
     private boolean forward;
 
     NavigationTransition(View screen) {
@@ -54,13 +58,14 @@ final class NavigationTransition extends FrameLayout {
         float enter = forward ? width : -0.22f * width;
         float exit = forward ? -0.22f * width : width;
         outgoingX = 0;
+        progress = 0;
         screen.setTranslationX(enter);
 
         motion = ValueAnimator.ofFloat(0, 1);
         motion.setDuration(300);
         motion.setInterpolator(new PathInterpolator(0.2f, 0.7f, 0.24f, 1f));
         motion.addUpdateListener(animation -> {
-            float progress = animation.getAnimatedFraction();
+            progress = animation.getAnimatedFraction();
             outgoingX = exit * progress;
             screen.setTranslationX(enter * (1f - progress));
             invalidate();
@@ -81,11 +86,29 @@ final class NavigationTransition extends FrameLayout {
     protected void dispatchDraw(Canvas canvas) {
         if (outgoing != null && forward) {
             canvas.drawBitmap(outgoing, outgoingX, 0, null);
+            dimBackground(canvas, progress);
         }
         super.dispatchDraw(canvas);
         if (outgoing != null && !forward) {
+            dimBackground(canvas, 1f - progress);
             canvas.drawBitmap(outgoing, outgoingX, 0, null);
         }
+    }
+
+    private void dimBackground(Canvas canvas, float amount) {
+        // The background screen dims by up to seven percent.
+        shade.setAlpha(Math.round(18 * amount));
+        canvas.drawRect(0, 0, getWidth(), getHeight(), shade);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN
+                && outgoing != null && !forward && event.getX() >= outgoingX) {
+            // A tap on the outgoing image should not activate the screen behind it.
+            return false;
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     @Override
