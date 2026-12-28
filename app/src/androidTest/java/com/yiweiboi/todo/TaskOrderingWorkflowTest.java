@@ -6,8 +6,10 @@ import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.PositionAssertions.isAbove;
 import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
+import static androidx.test.espresso.matcher.ViewMatchers.hasDescendant;
 import static androidx.test.espresso.matcher.ViewMatchers.isChecked;
 import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
+import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static androidx.test.platform.app.InstrumentationRegistry.getInstrumentation;
 import static com.yiweiboi.todo.CalendarActions.chooseDate;
@@ -16,6 +18,7 @@ import static com.yiweiboi.todo.NavigationActions.withReviewDate;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskCompletion;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskDue;
 import static com.yiweiboi.todo.TaskFormActions.chooseTaskStart;
+import static com.yiweiboi.todo.TaskFormActions.clearTaskDate;
 import static com.yiweiboi.todo.TaskFormActions.inTask;
 import static com.yiweiboi.todo.TaskFormActions.openTaskEditor;
 import static com.yiweiboi.todo.TaskFormActions.replaceTaskTitle;
@@ -46,6 +49,67 @@ import java.util.UUID;
 
 @RunWith(AndroidJUnit4.class)
 public class TaskOrderingWorkflowTest {
+    @Test
+    public void editorCanPinAndUnpinATaskAcrossActivityRecreation() {
+        String suffix = " " + UUID.randomUUID().toString().substring(0, 8);
+        String older = "Older task" + suffix;
+        String newer = "Newer task" + suffix;
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            add(older);
+            add(newer);
+            assertOrder(newer, older);
+
+            openTaskEditor(older);
+            EditorActions.chooseOptionAndReturn(R.string.pin_task);
+            onView(withId(R.id.task_title)).check(doesNotExist());
+            app.recreate();
+            assertOrder(older, newer);
+            var pinnedRow = allOf(withId(R.id.task_row), hasDescendant(withText(older)));
+            onView(pinnedRow).check(matches(hasDescendant(withContentDescription(R.string.task_pinned))));
+
+            openTaskEditor(older);
+            EditorActions.chooseOptionAndReturn(R.string.unpin_task);
+            assertOrder(newer, older);
+            onView(pinnedRow).check(matches(not(hasDescendant(withContentDescription(R.string.task_pinned)))));
+        }
+    }
+
+    @Test
+    public void undoingCompletionRestoresPinsFromTheListAndEditor() {
+        String suffix = " " + UUID.randomUUID().toString().substring(0, 8);
+        String checked = "Checked task" + suffix;
+        String edited = "Edited task" + suffix;
+        var pin = hasDescendant(withContentDescription(R.string.task_pinned));
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            for (String task : new String[]{checked, edited}) {
+                add(task);
+                openTaskEditor(task);
+                EditorActions.chooseOptionAndReturn(R.string.pin_task);
+                onView(allOf(withId(R.id.task_row), hasDescendant(withText(task)))).check(matches(pin));
+            }
+
+            openTaskEditor(edited);
+            chooseTaskCompletion(null, LocalDate.now());
+            saveTaskEdit();
+            toggle(checked);
+            app.recreate();
+            for (String task : new String[]{checked, edited}) {
+                onView(taskCheck(task)).check(matches(isChecked()));
+                onView(allOf(withId(R.id.task_row), hasDescendant(withText(task)))).check(matches(not(pin)));
+            }
+
+            openTaskEditor(edited);
+            clearTaskDate("Completion Date", LocalDate.now());
+            saveTaskEdit();
+            onView(taskCheck(edited)).check(matches(not(isChecked())));
+            onView(allOf(withId(R.id.task_row), hasDescendant(withText(edited)))).check(matches(pin));
+
+            toggle(checked);
+            onView(taskCheck(checked)).check(matches(not(isChecked())));
+            onView(allOf(withId(R.id.task_row), hasDescendant(withText(checked)))).check(matches(pin));
+        }
+    }
+
     @Test
     public void dailyListKeepsUnfinishedOrderAndRemembersLatestCompletions() {
         String suffix = " " + UUID.randomUUID().toString().substring(0, 8);
@@ -108,7 +172,7 @@ public class TaskOrderingWorkflowTest {
             assertOrder(unfinished, latest, moved, earlier);
             onView(inTask(latest, "Completed")).check(doesNotExist());
 
-            onView(allOf(withContentDescription("Back"), withText("←"))).perform(scrollTo(), click());
+            onView(withContentDescription("Back")).perform(scrollTo(), click());
             setCompletion(moved, saturday, sunday);
             openDestination("Weekly Entry");
             assertOrder(unfinished, moved, latest, earlier);

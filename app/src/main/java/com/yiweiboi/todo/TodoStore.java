@@ -20,7 +20,7 @@ final class TodoStore extends SQLiteOpenHelper {
             """;
 
     TodoStore(Context context) {
-        super(context, "todo.db", null, 5);
+        super(context, "todo.db", null, 7);
     }
 
     @Override
@@ -32,7 +32,8 @@ final class TodoStore extends SQLiteOpenHelper {
                     start_date TEXT NOT NULL,
                     completion_date TEXT CHECK (completion_date >= start_date),
                     completion_order INTEGER,
-                    due_date TEXT CHECK (due_date >= start_date)
+                    due_date TEXT CHECK (due_date >= start_date),
+                    pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1))
                 )
                 """);
         createDailyEntries(db);
@@ -52,6 +53,9 @@ final class TodoStore extends SQLiteOpenHelper {
         }
         if (oldVersion < 5) {
             db.execSQL("ALTER TABLE tasks ADD COLUMN completion_order INTEGER");
+        }
+        if (oldVersion < 6) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1))");
         }
     }
 
@@ -115,10 +119,13 @@ final class TodoStore extends SQLiteOpenHelper {
         List<Task> tasks = new ArrayList<>();
         // Group by the status on the reviewed day. Within each completion date,
         // SQLite sorts missing orders after recorded orders and ID breaks any tie.
+        // Keep the saved pin while a task is complete, and expose it only for active tasks.
         String query = String.format("""
-                SELECT id, title, start_date, due_date, completion_date
+                SELECT id, title, start_date, due_date, completion_date, pinned,
+                       CASE WHEN completion_date IS NULL THEN pinned ELSE 0 END AS active_pin
                 FROM tasks WHERE %s
                 ORDER BY CASE WHEN completion_date <= ?1 THEN 1 ELSE 0 END,
+                         active_pin DESC,
                          CASE WHEN completion_date <= ?1 THEN completion_date END DESC,
                          CASE WHEN completion_date <= ?1 THEN completion_order END DESC,
                          id DESC
@@ -128,7 +135,8 @@ final class TodoStore extends SQLiteOpenHelper {
                 tasks.add(new Task(rows.getLong(0), rows.getString(1),
                         LocalDate.parse(rows.getString(2)),
                         rows.isNull(3) ? null : LocalDate.parse(rows.getString(3)),
-                        rows.isNull(4) ? null : LocalDate.parse(rows.getString(4))));
+                        rows.isNull(4) ? null : LocalDate.parse(rows.getString(4)),
+                        rows.getInt(5) != 0));
             }
         }
         return tasks;
@@ -154,7 +162,7 @@ final class TodoStore extends SQLiteOpenHelper {
     }
 
     DateUpdate editTask(long id, String newTitle, LocalDate startDate, LocalDate dueDate,
-                        LocalDate completionDate, LocalDate today) {
+                        LocalDate completionDate, LocalDate today, Boolean pinned) {
         DateUpdate validation = validateDateOrder(startDate, dueDate, completionDate);
         if (validation != DateUpdate.SAVED) {
             return validation;
@@ -165,6 +173,7 @@ final class TodoStore extends SQLiteOpenHelper {
         getWritableDatabase().execSQL(String.format("""
                 UPDATE tasks
                 SET completion_date = ?1, title = COALESCE(?2, title), start_date = ?3, due_date = ?4,
+                    pinned = CASE WHEN ?1 IS NULL THEN COALESCE(?6, pinned) ELSE pinned END,
                     completion_order = CASE
                         WHEN ?1 IS NULL THEN NULL
                         WHEN completion_date = ?1 THEN completion_order
@@ -173,7 +182,8 @@ final class TodoStore extends SQLiteOpenHelper {
                 WHERE id = ?5
                 """, NEXT_COMPLETION_ORDER), new Object[]{
                 completionDate == null ? null : completionDate.toString(),
-                newTitle, startDate.toString(), dueDate == null ? null : dueDate.toString(), id
+                newTitle, startDate.toString(), dueDate == null ? null : dueDate.toString(), id,
+                pinned == null ? null : pinned ? 1 : 0
         });
         return DateUpdate.SAVED;
     }
@@ -230,7 +240,11 @@ final class TodoStore extends SQLiteOpenHelper {
     }
 
     record Task(long id, String title, LocalDate startDate, LocalDate dueDate,
-                LocalDate completionDate) {
+                LocalDate completionDate, boolean savedPin) {
+        boolean pinned() {
+            return completionDate == null && savedPin;
+        }
+
         boolean isCompleteAsOf(LocalDate day) {
             return completionDate != null && !completionDate.isAfter(day);
         }

@@ -18,6 +18,8 @@ import androidx.test.espresso.action.GeneralClickAction;
 import androidx.test.espresso.action.Press;
 import androidx.test.platform.app.InstrumentationRegistry;
 
+import android.text.format.DateFormat;
+
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
@@ -30,7 +32,8 @@ final class CalendarActions {
 
     static void chooseDate(LocalDate source, LocalDate target) {
         openDestination("Choose Date");
-        selectDate(source, target);
+        browseMonths(source, target);
+        tapDate(target);
     }
 
     static void selectDate(LocalDate source, LocalDate target) {
@@ -72,6 +75,12 @@ final class CalendarActions {
             description += ", Today";
         }
         return onView(withContentDescription(description)).inRoot(isDialog());
+    }
+
+    static String dayHeading(LocalDate date) {
+        Locale locale = calendarLocale();
+        return date.format(DateTimeFormatter.ofPattern(
+                DateFormat.getBestDateTimePattern(locale, "EEEE MMMM d"), locale));
     }
 
     static Locale calendarLocale() {

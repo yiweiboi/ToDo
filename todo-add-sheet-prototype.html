@@ -1,0 +1,1111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <title>ToDo · 交互原型</title>
+</head>
+<body>
+<!-- Throwaway prototype based on todo-prototype.html. Apply the selected motion patterns to editing and navigation. -->
+<style>
+html {color-scheme: light dark}
+body {margin: 0; background: light-dark(#eef3fa,#101723)}
+#todo-complete-prototype {
+  color-scheme: light dark;
+  --paper: light-dark(#ffffff,#121c2b);
+  --surface: light-dark(#ffffff,#172437);
+  --ink: light-dark(#152741,#eff5ff);
+  --dim: light-dark(#52647f,#b0c0d8);
+  --line: light-dark(#dbe5f3,#35455d);
+  --wash: light-dark(#e9f2ff,#213655);
+  --primary: light-dark(#2059b9,#a7c7ff);
+  --on-primary: light-dark(#ffffff,#12284f);
+  --late: light-dark(#a43d41,#ffb7bf);
+  --note: light-dark(#f1f6ff,#1c2d46);
+  font-family: "Inter", "Microsoft YaHei", system-ui, sans-serif;
+}
+.tp-preview-layout {
+  display: grid; grid-template-columns: minmax(250px, 300px) minmax(0, 390px);
+  gap: clamp(28px, 6vw, 92px); align-items: center; justify-content: center;
+  min-height: 100dvh; padding: 16px 24px; box-sizing: border-box;
+}
+#todo-complete-prototype .tp-preview-guide {color: var(--ink)}
+#todo-complete-prototype .tp-preview-guide h1 {font-size: 30px; margin: 0 0 16px; letter-spacing: -.02em}
+#todo-complete-prototype .tp-preview-guide p {color: var(--dim)}
+#todo-complete-prototype[data-theme="pine"] {
+  --paper: light-dark(#fbf9f4,#19201c);
+  --surface: light-dark(#fffcf7,#222b25);
+  --ink: light-dark(#232a24,#edf3ec);
+  --dim: light-dark(#505e54,#b5c3b7);
+  --line: light-dark(#dcded3,#3c4a40);
+  --wash: light-dark(#e4eee4,#2b4134);
+  --primary: light-dark(#24583f,#a8d7b7);
+  --on-primary: light-dark(#ffffff,#143021);
+  --late: light-dark(#9c3936,#ffb6ae);
+  --note: light-dark(#f0ede4,#30362e);
+}
+#todo-complete-prototype[data-theme="graphite"] {
+  --paper: light-dark(#fafafa,#171819);
+  --surface: light-dark(#ffffff,#222324);
+  --ink: light-dark(#1f2022,#f2f2f3);
+  --dim: light-dark(#555960,#b9bbbf);
+  --line: light-dark(#dfdfe1,#414245);
+  --wash: light-dark(#eaeaec,#353638);
+  --primary: light-dark(#2c2e31,#ededee);
+  --on-primary: light-dark(#ffffff,#202123);
+  --late: light-dark(#a43d41,#ffb7bf);
+  --note: light-dark(#f0f0f1,#292a2c);
+}
+#todo-complete-prototype .tp-palette-heading {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  width: 100%; text-align: left;
+}
+#todo-complete-prototype .tp-palettes {padding-left: 5px}
+#todo-complete-prototype .tp-palettes button {
+  display: flex; align-items: center; gap: 10px; width: 100%; color: var(--ink); text-align: left;
+}
+#todo-complete-prototype .tp-palettes button[aria-pressed="true"] {background: var(--wash); color: var(--primary)}
+#todo-complete-prototype .tp-palette-check {margin-left: auto}
+#todo-complete-prototype .tp-swatch {width: 11px; height: 11px; flex: none; border-radius: 50%; background: var(--swatch)}
+#todo-complete-prototype [data-palette="blue"] {--swatch: light-dark(#2059b9,#a7c7ff)}
+#todo-complete-prototype [data-palette="pine"] {--swatch: light-dark(#24583f,#a8d7b7)}
+#todo-complete-prototype [data-palette="graphite"] {--swatch: light-dark(#2c2e31,#ededee)}
+#todo-complete-prototype .tp-phone {
+  position: relative; width: 100%; height: min(660px, max(260px, calc(100dvh - 32px))); margin: 0 auto;
+  background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 25px; overflow: clip; box-sizing: border-box; touch-action: pan-y;
+  box-shadow: 0 12px 40px rgb(15 36 67 / .10);
+}
+@media (max-width: 670px) {
+  .tp-preview-layout {display: block; padding: 0}
+  #todo-complete-prototype .tp-preview-guide {display: none}
+  #todo-complete-prototype .tp-phone {width: 100%; height: 100dvh; min-height: 0; border: 0; border-radius: 0; max-width: 480px}
+}
+#todo-complete-prototype .tp-scroll {height: 100%; overflow: auto; overscroll-behavior: contain}
+#todo-complete-prototype .tp-scroll.tp-has-add main {padding-bottom: calc(66px + max(18px, env(safe-area-inset-bottom)))}
+#todo-complete-prototype .tp-page-incoming {position: relative; z-index: 1; background: var(--paper)}
+#todo-complete-prototype .tp-page-outgoing {position: absolute; inset: 0; pointer-events: none; background: var(--paper)}
+#todo-complete-prototype .tp-page-outgoing.tp-page-front {z-index: 1}
+#todo-complete-prototype header {display: flex; align-items: center; gap: 9px; padding: 12px 17px 8px}
+#todo-complete-prototype .tp-day-nav {display: flex; align-items: center; justify-content: end; margin-left: auto}
+#todo-complete-prototype .tp-day-nav time {font-size: 13px; color: var(--dim); min-width: 8.5em; text-align: center}
+#todo-complete-prototype .tp-day-nav button {color: var(--primary)}
+#todo-complete-prototype .tp-danger {color: var(--late); font-weight: 650}
+#todo-complete-prototype main {padding: 0 21px 22px}
+#todo-complete-prototype h1 {margin: 0 0 20px; font-size: 33px; letter-spacing: -.055em; line-height: 1.13}
+#todo-complete-prototype h2 {margin: 0; font-size: 17px}
+#todo-complete-prototype p {margin: 0; font-size: 14px; line-height: 1.65}
+#todo-complete-prototype button {
+  border: 0; border-radius: 10px; min-height: 42px; padding: 0 11px;
+  color: var(--ink); background: transparent; font: inherit; font-size: 14px;
+}
+#todo-complete-prototype button:hover {background: var(--wash)}
+#todo-complete-prototype .tp-icon {font-size: 21px; width: 44px; min-height: 44px; padding: 0}
+#todo-complete-prototype .tp-primary {background: var(--primary); color: var(--on-primary); padding: 0 15px}
+#todo-complete-prototype .tp-primary:hover {background: color-mix(in srgb,var(--primary) 88%,var(--ink))}
+#todo-complete-prototype .tp-primary:disabled {opacity: .48}
+#todo-complete-prototype .tp-action {color: var(--primary); font-weight: 650}
+#todo-complete-prototype .tp-round-action {
+  display: inline-grid; place-items: center; flex: none; width: 44px; min-height: 44px;
+  padding: 0; border-radius: 50%;
+}
+#todo-complete-prototype .tp-add-trigger {
+  position: absolute; z-index: 1; inset-inline-end: max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom)); width: 52px; min-height: 52px;
+  color: var(--on-primary); background: var(--primary); box-shadow: 0 4px 14px rgb(15 36 67 / .2);
+}
+#todo-complete-prototype .tp-add-trigger:hover {background: color-mix(in srgb,var(--primary) 88%,var(--ink))}
+#todo-complete-prototype .tp-action-symbol {position: relative; display: block; width: 20px; height: 20px}
+#todo-complete-prototype .tp-action-symbol::before, #todo-complete-prototype .tp-action-symbol::after {
+  content: ""; position: absolute;
+}
+#todo-complete-prototype .tp-plus-symbol::before {inset: 9px 2px; border-radius: 1px; background: currentColor}
+#todo-complete-prototype .tp-plus-symbol::after {inset: 2px 9px; border-radius: 1px; background: currentColor}
+#todo-complete-prototype .tp-up-symbol::before {inset: 3px 9px 2px; border-radius: 1px; background: currentColor}
+#todo-complete-prototype .tp-up-symbol::after {
+  width: 9px; height: 9px; top: 4px; left: 50%; box-sizing: border-box;
+  border-top: 2px solid currentColor; border-left: 2px solid currentColor;
+  border-top-left-radius: 1px; transform: translateX(-50%) rotate(45deg);
+}
+#todo-complete-prototype .tp-back-symbol {transform: rotate(-90deg)}
+#todo-complete-prototype .tp-icon.tp-back-button {display: grid; place-items: center; color: var(--primary)}
+#todo-complete-prototype .tp-heading {display: flex; gap: 5px; justify-content: space-between; align-items: center}
+#todo-complete-prototype .tp-rows {padding: 0; margin: 0; list-style: none}
+#todo-complete-prototype .tp-row {display: flex; align-items: center; border-bottom: 1px solid var(--line)}
+#todo-complete-prototype .tp-row .tp-check {flex: 1; min-width: 0}
+#todo-complete-prototype .tp-row .tp-task-checkbox {display: grid; place-items: center; flex: 0 0 44px; min-height: 45px}
+#todo-complete-prototype .tp-task-checkbox input {width: 18px; height: 18px; margin: 0; accent-color: var(--primary)}
+#todo-complete-prototype .tp-edit-row {
+  display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0;
+  min-height: 45px; padding: 6px 4px; text-align: left;
+}
+#todo-complete-prototype .tp-row:last-child {border-bottom: 0}
+#todo-complete-prototype .tp-row[data-selectable] {user-select: none; border-radius: 8px}
+#todo-complete-prototype .tp-row[data-selected] {background: var(--wash)}
+#todo-complete-prototype .tp-row .tp-edit-row:hover {background: transparent}
+@media (hover: hover) {
+  #todo-complete-prototype .tp-scroll .tp-row[data-selectable]:hover {background: var(--wash)}
+}
+#todo-complete-prototype .tp-list-heading {min-height: 44px}
+#todo-complete-prototype .tp-selection-count {font-size: 12px; font-weight: 500; color: var(--primary)}
+#todo-complete-prototype .tp-selection-actions {display: flex; align-items: center}
+#todo-complete-prototype .tp-selection-actions button:disabled {opacity: .45}
+#todo-complete-prototype .tp-check {min-height: 45px; display: flex; align-items: center; gap: 10px; font-size: 14px}
+#todo-complete-prototype .tp-check input {width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--primary)}
+#todo-complete-prototype .tp-task-title {flex: 1; overflow-wrap: anywhere}
+#todo-complete-prototype .tp-done .tp-task-title {text-decoration: line-through; color: var(--dim)}
+#todo-complete-prototype .tp-status {font-size: 11px; color: var(--dim); white-space: nowrap}
+#todo-complete-prototype .tp-overdue {color: var(--late)}
+#todo-complete-prototype .tp-journal {
+  display: block; width: 100%; margin-top: 17px; padding: 12px 14px 13px;
+  background: var(--note); border-radius: 14px; text-align: left;
+}
+#todo-complete-prototype .tp-journal-title {display: block; margin-bottom: 6px; font-size: 17px; font-weight: 650}
+#todo-complete-prototype .tp-journal .tp-preview {font-size: 14px; line-height: 1.65}
+#todo-complete-prototype .tp-preview {white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden}
+#todo-complete-prototype .tp-muted {color: var(--dim)}
+#todo-complete-prototype .tp-notebook {background: var(--note); padding: 10px 14px 12px; border-radius: 14px; margin-bottom: 14px}
+#todo-complete-prototype .tp-notebook textarea {height: 110px; background: var(--paper)}
+#todo-complete-prototype .tp-split {display: grid; grid-template-columns: 1.12fr 1fr; gap: 9px; margin-bottom: 14px}
+#todo-complete-prototype .tp-summary {background: var(--wash); padding: 12px 11px 8px; border-radius: 15px; min-width: 0}
+#todo-complete-prototype .tp-summary + .tp-summary {background: var(--note)}
+#todo-complete-prototype .tp-summary h2 {margin-bottom: 8px}
+#todo-complete-prototype .tp-summary p {font-size: 13px}
+#todo-complete-prototype .tp-summary button {padding-inline: 4px}
+#todo-complete-prototype .tp-detail {background: var(--surface); border-radius: 14px; padding: 2px 12px 4px}
+#todo-complete-prototype .tp-overlay {position: absolute; inset: 0; z-index: 2; background: rgb(0 0 0 / .38); display: flex}
+#todo-complete-prototype .tp-drawer {
+  width: min(79%,270px); background: var(--surface); padding: 14px;
+  box-shadow: 8px 0 25px rgb(0 0 0 / .12); box-sizing: border-box;
+  animation: tp-slide-in .18s ease-out;
+}
+@keyframes tp-slide-in {from {transform: translateX(-100%)} to {transform: translateX(0)}}
+#todo-complete-prototype .tp-drawer button[data-go] {display: block; width: 100%; text-align: left; min-height: 49px}
+#todo-complete-prototype .tp-drawer .tp-current {background: var(--wash); color: var(--primary)}
+#todo-complete-prototype .tp-dismiss {flex: 1}
+#todo-complete-prototype .tp-dismiss:hover {background: transparent}
+#todo-complete-prototype dialog {
+  position: absolute; inset: auto 0 0; margin: 0; width: 100%; max-width: none; box-sizing: border-box;
+  border: 0; border-radius: 19px 19px 0 0; background: var(--surface); color: var(--ink); padding: 17px;
+  z-index: 4; max-height: 100%; overflow: auto;
+}
+#todo-complete-prototype .tp-phone .tp-dialog-scrim {
+  display: none; position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3;
+  border-radius: 0; background: rgb(0 0 0 / .36);
+}
+#todo-complete-prototype dialog[open] + .tp-dialog-scrim {display: block}
+#todo-complete-prototype dialog:not([open]), #todo-complete-prototype [hidden] {display: none !important}
+#todo-complete-prototype input:not([type=checkbox]), #todo-complete-prototype textarea {
+  display: block; width: 100%; margin: 6px 0 10px; border: 1px solid var(--line); border-radius: 9px;
+  padding: 8px; box-sizing: border-box; background: var(--paper); color: var(--ink); font: inherit; font-size: 16px;
+}
+#todo-complete-prototype textarea {resize: vertical; line-height: 1.6}
+#todo-complete-prototype form label {font-size: 13px}
+#todo-complete-prototype .tp-calendar {margin: 10px 0 4px}
+#todo-complete-prototype .tp-calendar-head {display: flex; align-items: center; justify-content: space-between; gap: 6px}
+#todo-complete-prototype .tp-calendar-head strong {font-size: 15px}
+#todo-complete-prototype .tp-calendar-grid {display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: center}
+#todo-complete-prototype .tp-week-day {text-align: center; color: var(--dim); font-size: 12px; padding: 8px 0}
+#todo-complete-prototype .tp-calendar-grid button {
+  min-height: 40px; margin: 1px; padding: 0; border-radius: 50%;
+  font-variant-numeric: tabular-nums;
+}
+#todo-complete-prototype .tp-calendar-grid button[aria-current="date"] {box-shadow: inset 0 0 0 1px var(--primary); color: var(--primary)}
+#todo-complete-prototype .tp-calendar-grid button[aria-pressed="true"] {background: var(--primary); color: var(--on-primary)}
+#todo-complete-prototype .tp-date-fields {display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 10px; margin: 17px 0 0}
+#todo-complete-prototype .tp-date-fields label {min-width: 0}
+#todo-complete-prototype .tp-date-fields input {height: 44px; font-variant-numeric: tabular-nums}
+#todo-complete-prototype .tp-date-error {color: var(--late); font-size: 13px}
+#todo-complete-prototype .tp-form-actions {display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px}
+#todo-complete-prototype details {border-bottom: 1px solid var(--line); padding: 10px 0}
+#todo-complete-prototype summary {min-height: 26px; font-size: 14px}
+#todo-complete-prototype .tp-feedback {margin: 0 0 8px; font-size: 12px; color: var(--dim)}
+@media (prefers-reduced-motion: reduce) {#todo-complete-prototype .tp-drawer {animation: none}}
+#todo-complete-prototype .tp-scenes {display: flex; justify-content: center; flex-wrap: wrap; gap: 5px; padding: 3px 0}
+#todo-complete-prototype .tp-scenes button {color: var(--ink)}
+#todo-complete-prototype .tp-scenes button[aria-pressed="true"] {background: var(--wash); color: var(--primary); font-weight: 650}
+#todo-complete-prototype .tp-date-trigger {width: 100%; text-align: left; display: flex; justify-content: space-between; gap: 5px}
+#todo-complete-prototype .tp-original .tp-date-trigger {background: var(--paper); border: 1px solid var(--line); margin: 5px 0 9px}
+#todo-complete-prototype .tp-original .tp-date-caption {font-size: 13px}
+#todo-complete-prototype .tp-fields {margin-top: 12px}
+#todo-complete-prototype .tp-field-value {color: var(--primary); white-space: nowrap}
+#todo-complete-prototype .tp-quick .tp-fields {display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px}
+#todo-complete-prototype .tp-quick .tp-date-trigger {width: auto; background: var(--wash); font-size: 13px; flex-wrap: wrap; align-items: center}
+#todo-complete-prototype .tp-quick input[name=title] {font-size: 19px; border: none; background: transparent; padding: 7px 1px; border-bottom: 1px solid var(--line); border-radius: 0}
+#todo-complete-prototype .tp-edit-screen {
+  position: absolute; inset: 0; z-index: 1; overflow: auto; overscroll-behavior: contain;
+  background: var(--paper);
+}
+#todo-complete-prototype .tp-edit-screen h1 {font-size: 26px}
+#todo-complete-prototype .tp-edit-screen .tp-journal-editor {min-height: 210px; height: 50dvh; resize: vertical}
+#todo-complete-prototype .tp-motion-source {position: absolute; pointer-events: none; overflow: hidden}
+#todo-complete-prototype .tp-motion-source .tp-journal {margin: 0}
+#todo-complete-prototype .tp-detail-form .tp-fields {border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-top: 18px}
+#todo-complete-prototype .tp-detail-form .tp-date-trigger {border-radius: 0; min-height: 54px; padding: 0 3px; align-items: center}
+#todo-complete-prototype .tp-detail-form .tp-date-trigger ~ .tp-date-trigger {border-top: 1px solid var(--line)}
+#todo-complete-prototype .tp-add-sheet {padding: 14px 20px 18px; box-shadow: 0 -6px 32px rgb(15 36 67 / .13)}
+#todo-complete-prototype .tp-add-sheet.tp-enter,
+#todo-complete-prototype .tp-calendar-dialog.tp-enter {animation: tp-sheet-in .2s ease-out}
+@keyframes tp-sheet-in {from {transform: translateY(100%)} to {transform: translateY(0)}}
+@media (prefers-reduced-motion: reduce) {
+  #todo-complete-prototype .tp-add-sheet.tp-enter,
+  #todo-complete-prototype .tp-calendar-dialog.tp-enter {animation: none}
+}
+#todo-complete-prototype .tp-add-heading {display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center}
+#todo-complete-prototype .tp-add-heading > .tp-add-submit {
+  display: grid; place-items: center; width: 48px; min-height: 48px; padding: 0; border-radius: 10px;
+}
+#todo-complete-prototype .tp-add-form input[name=title] {font-size: 18px; min-height: 48px; padding-inline: 12px; margin: 0}
+#todo-complete-prototype .tp-add-form input[name=title]:focus {outline: 2px solid var(--primary); outline-offset: -2px}
+#todo-complete-prototype .tp-add-form .tp-fields {margin-top: 10px}
+#todo-complete-prototype .tp-add-form .tp-date-trigger {min-height: 42px; padding: 0 4px; align-items: center}
+#todo-complete-prototype .tp-add-form .tp-date-trigger ~ .tp-date-trigger {border-top: 1px solid var(--line); border-radius: 0}
+#todo-complete-prototype .tp-add-form .tp-field-value {margin-left: auto}
+#todo-complete-prototype .tp-add-form .tp-date-error {margin-top: 6px}
+#todo-complete-prototype .tp-visually-hidden {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)}
+#todo-complete-prototype .tp-calendar-grid button:disabled {opacity: .35}
+#todo-complete-prototype .tp-week-strip {
+  display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px;
+  background: var(--note); border-radius: 12px; padding: 4px; margin: 9px 0 13px;
+}
+#todo-complete-prototype .tp-week-strip button {min-height: 48px; padding: 4px 0}
+#todo-complete-prototype .tp-week-strip small {display:block; margin-bottom: 4px; color: var(--dim)}
+#todo-complete-prototype .tp-week-strip button[aria-pressed=true] {background:var(--primary); color:var(--on-primary)}
+#todo-complete-prototype .tp-week-strip button[aria-pressed=true] small {color:inherit}
+#todo-complete-prototype [data-review-content] h3 {font-size: 15px; margin: 0 0 8px}
+#todo-complete-prototype .tp-review-label {font-size: 13px; font-weight: 650; margin: 7px 0 2px}
+#todo-complete-prototype .tp-review-note {white-space: pre-wrap; overflow-wrap: anywhere}
+</style>
+
+<div id="todo-complete-prototype" class="tp-preview-layout" data-theme="blue">
+  <aside class="tp-preview-guide">
+    <h1>ToDo 交互原型</h1>
+    <p>点待办或日记打开编辑页，点左上角箭头保存并返回。也可以打开侧边栏，试试切换页面、日期或配色。</p>
+  </aside>
+  <section data-layout="detail" aria-label="ToDo 今天页面交互原型"></section>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('todo-complete-prototype');
+  const variants = [...root.querySelectorAll('[data-layout]')];
+  const dateKey = date => [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0')).join('-');
+  const shiftDay = (key, offset) => {
+    const day = new Date(key + 'T12:00:00');
+    day.setDate(day.getDate() + offset);
+    return dateKey(day);
+  };
+  const formatDate = (key, weekday = false) => new Intl.DateTimeFormat('zh-CN', {
+    month: 'long', day: 'numeric', ...(weekday ? {weekday: 'long'} : {})
+  }).format(new Date(key + 'T12:00:00'));
+  const today = dateKey(new Date());
+  const yesterday = shiftDay(today, -1);
+  const tomorrow = shiftDay(today, 1);
+  function dayTitle(day) {
+    if (day === today) return '今天';
+    if (day === yesterday) return '昨天';
+    if (day === tomorrow) return '明天';
+    const delta = (Date.parse(day) - Date.parse(today)) / 86400000;
+    return Math.abs(delta) + ' 天' + (delta < 0 ? '前' : '后');
+  }
+  const backdatedExample = {id: 6, title: '整理读书笔记', start: yesterday};
+  const tasks = [
+    backdatedExample,
+    {id: 1, title: '回复设计稿的反馈', start: today, due: today},
+    {id: 2, title: '预约自行车保养', start: yesterday, due: yesterday},
+    {id: 3, title: '读完书的下一章', start: today},
+    {id: 4, title: '整理这周的票据', start: today, done: today},
+    {id: 5, title: '取预订的书', start: shiftDay(today, 1)}
+  ];
+  const journals = {[today]: '午休时绕公园走了一圈。晚一点把这周的想法记下来。', [yesterday]: '下班路上去买了面包。'};
+  const weekly = {};
+  let nextId = 7;
+  let nextCompletionOrder = 1;
+  let selected = today;
+  let page = 'day';
+  let drawer = null;
+  let restoreFocus = null;
+  let reviewDay = today;
+  const palettes = {blue:'原版蓝白', pine:'纸白松绿', graphite:'灰白墨黑'};
+  let selecting = false;
+  const selection = new Set();
+  const escapeText = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  })[char]);
+  const weekStart = key => {
+    const weekday = new Date(key + 'T12:00:00').getDay();
+    return shiftDay(key, -((weekday + 6) % 7));
+  };
+  const hasCompleted = (task, day) => Boolean(task.done && task.done <= day);
+
+  function tasksOn(day) {
+    const visible = tasks.filter(task => day > today
+      ? task.start === day || task.due === day
+      : task.due === day || (task.start <= day && (!task.done || day <= task.done)));
+    const pending = visible.filter(task => !hasCompleted(task, day));
+    const completed = visible.filter(task => hasCompleted(task, day));
+    completed.sort((a, b) => b.done.localeCompare(a.done) || (b.completionOrder || 0) - (a.completionOrder || 0));
+    return [...pending, ...completed];
+  }
+
+  function setTaskCompletion(task, date) {
+    if (task.done === date) return;
+    task.done = date;
+    task.completionOrder = date ? nextCompletionOrder++ : 0;
+  }
+  const openOverlay = phone => phone.querySelector('dialog[open]');
+
+  function taskRows(items, key, canToggle, showActions = false) {
+    if (!items.length) return '<p class="tp-muted">这一天没有待办</p>';
+    const multi = showActions && selecting;
+    return '<ul class="tp-rows">' + items.map(task => {
+      const done = hasCompleted(task, key);
+      const overdue = task.due && task.due < (done ? task.done : key);
+      const status = done ? (overdue ? '逾期完成' : '已完成')
+        : overdue ? '已逾期' : task.due === key ? '当天截止' : '';
+      const marked = selection.has(task.id);
+      const title = escapeText(task.title);
+      const label = '<span class="tp-task-title">' + title + '</span>' +
+        (status ? '<span class="tp-status' + (overdue ? ' tp-overdue' : '') + '">' + status + '</span>' : '');
+      const checkbox = '<input type="checkbox" ' +
+        (multi ? 'data-pick' : 'data-task') + '="' + task.id + '"' +
+        ((multi ? marked : done) ? ' checked' : '') + (canToggle || multi ? '' : ' disabled') +
+        (showActions && !multi ? ' aria-label="' + (done ? '撤销完成：' : '标记为已完成：') + title + '"' : '') + '>';
+      const editable = showActions && !multi;
+      return '<li class="tp-row' + (done ? ' tp-done' : '') + '"' +
+        (showActions ? ' data-selectable="' + task.id + '"' : '') + (multi && marked ? ' data-selected' : '') +
+        '>' + (editable
+          ? '<label class="tp-task-checkbox">' + checkbox + '</label><button type="button" class="tp-edit-row" data-action="edit-task" data-id="' +
+            task.id + '">' + label + '</button>'
+          : '<label class="tp-check">' + checkbox + label + '</label>') + '</li>';
+    }).join('') + '</ul>';
+  }
+
+  function journalPreview() {
+    return '<span class="tp-preview' + (journals[selected] ? '' : ' tp-muted') + '">' +
+      escapeText(journals[selected] || '还没有日记') + '</span>';
+  }
+
+  function dayContent() {
+    const items = tasksOn(selected);
+    const remaining = items.filter(task => !hasCompleted(task, selected));
+    const isToday = selected === today;
+    const allowJournal = selected <= today;
+    const count = selecting
+      ? '<span class="tp-selection-count" aria-live="polite"> · 已选 ' + selection.size + ' 项</span>'
+      : '<span class="tp-muted"> · ' + remaining.length + '</span>';
+    const actions = selecting ? '<div class="tp-selection-actions">' +
+      '<button type="button" class="tp-danger" data-action="confirm-bulk"' + (selection.size ? '' : ' disabled') + '>删除</button>' +
+      '<button type="button" class="tp-icon" data-action="exit-selection" aria-label="退出多选">×</button></div>' : '';
+    const list = '<div class="tp-heading tp-list-heading"><h2>待办' + count + '</h2>' + actions +
+      '</div>' + taskRows(items, selected, isToday, true);
+    if (!allowJournal) return list;
+    return list + '<button type="button" class="tp-journal" data-action="edit-journal"><span class="tp-journal-title">日记</span>' +
+      journalPreview() + '</button>';
+  }
+
+  function secondaryContent(layout) {
+    if (page === 'backup') return '<div class="tp-heading"><h2>本地备份</h2></div><p class="tp-feedback">原型示例 · 不会读写文件</p>' +
+      '<button class="tp-action" type="button" data-action="export">导出备份</button>' +
+      '<button class="tp-action" type="button" data-action="import">恢复备份</button><p aria-live="polite" data-backup-status></p>';
+    const start = weekStart(selected);
+    return '<section class="tp-notebook"><div class="tp-heading"><label for="tp-week-note-' + layout + '"><strong>本周记录</strong></label>' +
+      '<span class="tp-status">自动保存</span></div><textarea id="tp-week-note-' + layout +
+      '" data-note="weekly" placeholder="记下这一周的想法">' + escapeText(weekly[start]) + '</textarea></section>' +
+      '<section aria-label="每日回顾"><h2>每日回顾</h2><div class="tp-week-strip" role="group" aria-label="回顾日期">' +
+      Array.from({length:7}, (_, offset) => {
+        const day = shiftDay(start, offset);
+        return '<button type="button" data-review-day="' + day + '" aria-label="' + formatDate(day, true) +
+          '" aria-pressed="' + (day === reviewDay) + '"><small>' + '一二三四五六日'[offset] +
+          '</small>' + Number(day.slice(-2)) + '</button>';
+      }).join('') + '</div><div data-review-content aria-live="polite">' + weeklyDay(reviewDay) + '</div></section>';
+  }
+
+  function weeklyDay(day) {
+    return '<h3>' + formatDate(day, true) + '</h3><p class="tp-review-label">日记</p><p class="tp-review-note">' +
+      escapeText(journals[day] || '这一天没有日记') + '</p><p class="tp-review-label">待办</p>' +
+      taskRows(tasksOn(day), day, false);
+  }
+
+  function render() {
+    variants.forEach(variant => {
+      const previousScroll = variant.querySelector('.tp-scroll')?.scrollTop || 0;
+      const menuOpen = drawer === variant;
+      const showAdd = page === 'day' && selected === today && !selecting;
+      const title = page === 'week' ? '周记' : page === 'backup' ? '备份' : dayTitle(selected);
+      variant.innerHTML = '<article class="tp-phone"><div class="tp-scroll' + (showAdd ? ' tp-has-add' : '') + '"' +
+        (menuOpen ? ' inert' : '') + '>' +
+        '<header>' + (page === "day" ?
+          '<button type="button" class="tp-icon" data-action="menu" aria-label="打开侧边栏" aria-expanded="' + menuOpen + '">☰</button>' :
+          '<button type="button" class="tp-icon tp-back-button" data-go="day" aria-label="返回">' +
+          '<span class="tp-action-symbol tp-up-symbol tp-back-symbol" aria-hidden="true"></span></button>') +
+        (page === 'day' ? '<nav class="tp-day-nav" aria-label="按天查看">' +
+          '<button type="button" class="tp-icon" data-step="-1" aria-label="前一天">‹</button>' +
+          '<time datetime="' + selected + '" aria-live="polite">' + formatDate(selected, true) + '</time>' +
+          '<button type="button" class="tp-icon" data-step="1" aria-label="后一天">›</button></nav>' : '') + '</header>' +
+        '<main><h1>' + title + '</h1>' + (page === 'week' ?
+          '<p class="tp-feedback">' + formatDate(weekStart(selected)) + ' – ' + formatDate(shiftDay(weekStart(selected), 6)) + '</p>' : '') +
+          (page === 'day' ? dayContent() : secondaryContent(variant.dataset.layout)) + '</main></div>' +
+        (showAdd ? '<button type="button" class="tp-round-action tp-add-trigger" data-open="task" aria-label="添加待办"' +
+          (menuOpen ? ' inert' : '') + '><span class="tp-action-symbol tp-plus-symbol" aria-hidden="true"></span></button>' : '') +
+        '<div class="tp-overlay"' + (menuOpen ? '' : ' hidden') + '><nav class="tp-drawer" aria-label="侧边栏">' +
+        '<div class="tp-heading"><h2>ToDo</h2><button type="button" class="tp-icon" data-action="close-menu" aria-label="关闭侧边栏">×</button></div>' +
+        '<button type="button" data-go="today"' + (page === 'day' && selected === today ? ' class="tp-current"' : '') + '>今天</button>' +
+        '<button type="button" data-go="date">选择日期</button><button type="button" data-go="week">周记</button>' +
+        '<button type="button" class="tp-palette-heading" data-action="toggle-palette" aria-expanded="false" aria-controls="tp-palette-options">' +
+        '<span>配色</span><span class="tp-status" data-palette-name>' + palettes[root.dataset.theme] + '</span></button>' +
+        '<div id="tp-palette-options" class="tp-palettes" role="group" aria-label="配色" hidden>' +
+        Object.entries(palettes).map(([key,label]) => {
+          const active = root.dataset.theme === key;
+          return '<button type="button" data-palette="' + key + '" aria-pressed="' + active + '">' +
+            '<span class="tp-swatch" aria-hidden="true"></span>' + label +
+            '<span class="tp-palette-check" aria-hidden="true"' + (active ? '' : ' hidden') + '>✓</span></button>';
+        }).join('') + '</div><button type="button" data-go="backup">备份</button></nav>' +
+        '<button type="button" class="tp-dismiss" data-action="close-menu" aria-label="关闭侧边栏"></button></div>' +
+        '<dialog aria-labelledby="tp-dialog-title-' + variant.dataset.layout + '"></dialog>' +
+        '<button type="button" class="tp-dialog-scrim" data-action="close-dialog" aria-label="关闭弹窗"></button></article>';
+      variant.querySelector('.tp-scroll').scrollTop = previousScroll;
+    });
+  }
+
+  function setPageInert(variant, inert) {
+    variant.querySelector('.tp-scroll').inert = inert;
+    variant.querySelector('.tp-add-trigger')?.toggleAttribute('inert', inert);
+  }
+
+  function setDrawer(variant, open) {
+    const last = drawer;
+    drawer = open ? variant : null;
+    if (last && last !== drawer) updateDrawer(last, false);
+    if (drawer) updateDrawer(drawer, true);
+    variant.querySelector(open ? '[data-action="close-menu"]' : '[data-action="menu"]').focus();
+  }
+
+  function updateDrawer(variant, open) {
+    if (open) {
+      variant.querySelector('.tp-palettes').hidden = true;
+      variant.querySelector('[data-action="toggle-palette"]').setAttribute('aria-expanded', 'false');
+    }
+    variant.querySelector('.tp-overlay').hidden = !open;
+    setPageInert(variant, open);
+    variant.querySelector('[data-action="menu"]').setAttribute('aria-expanded', String(open));
+  }
+
+  const dateLabels = {start:'开始日期', due:'截止日期', done:'完成日期'};
+
+  function calendarGrid(date, anchor = date) {
+    return '<div class="tp-calendar" data-calendar-month="' + anchor.slice(0,7) + '" data-calendar-picked="' + date + '"></div>';
+  }
+
+  function dateValue(key) {
+    if (!key) return '未设置';
+    const [year, month, day] = key.split('-').map(Number);
+    return year + '年' + month + '月' + day + '日';
+  }
+
+  function taskFields(task, style) {
+    const fields = {start:task?.start || today, due:task?.due || ''};
+    if (task) fields.done = task.done || '';
+    const buttons = Object.entries(fields).map(([field,key]) => {
+      const caption = dateLabels[field];
+      return '<input type="hidden" name="' + field + '" value="' + key + '">' +
+        (style === 'original' ? '<span class="tp-date-caption" aria-hidden="true">' + caption + '</span>' : '') +
+        '<button type="button" class="tp-date-trigger" data-task-date="' + field + '" aria-label="' + caption + '：' + dateValue(key) + '">' +
+        (style === 'original' ? '' : '<span>' + caption + '</span>') +
+        '<span class="tp-field-value">' + dateValue(key) + '</span>' +
+        (style === 'quick' ? '' : '<span aria-hidden="true">›</span>') + '</button>';
+    }).join('');
+    const input = '<label><span class="tp-visually-hidden">待办内容</span>' +
+      '<input name="title" value="' + escapeText(task?.title) + '" placeholder="要做什么？" required maxlength="80"' +
+      (style === 'add' ? ' autofocus' : '') + '></label>';
+    return (style === 'add' ? '<div class="tp-add-heading">' + input +
+      '<button type="submit" class="tp-primary tp-add-submit" aria-label="完成" disabled>' +
+      '<span class="tp-action-symbol tp-up-symbol" aria-hidden="true"></span></button></div>' : input) +
+      '<div class="tp-fields">' + buttons + '</div><p class="tp-date-error" role="alert" data-task-error hidden></p>';
+  }
+
+  function renderCalendar(picker) {
+    const calendar = picker.querySelector('[data-calendar-month]');
+    const month = calendar.dataset.calendarMonth;
+    const [year, number] = month.split('-').map(Number);
+    const first = new Date(month + '-01T12:00:00');
+    const offset = (first.getDay() + 6) % 7;
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][number - 1];
+    const monthHeading = year + '年' + number + '月';
+    const picked = calendar.dataset.calendarPicked;
+    calendar.innerHTML = '<div class="tp-calendar-head">' +
+      '<button type="button" class="tp-icon" data-month-step="-1" aria-label="上个月"' + (month === '0001-01' ? ' disabled' : '') + '>‹</button>' +
+      '<strong aria-live="polite">' + monthHeading + '</strong>' +
+      '<button type="button" class="tp-icon" data-month-step="1" aria-label="下个月"' + (month === '9999-12' ? ' disabled' : '') + '>›</button></div>' +
+      '<div class="tp-calendar-grid" role="group" aria-label="' + monthHeading + '">' +
+      [...'一二三四五六日'].map(label => '<span class="tp-week-day" aria-hidden="true">' + label + '</span>').join('') +
+      '<span aria-hidden="true"></span>'.repeat(offset) + Array.from({length: days}, (_, index) => {
+        const key = month + '-' + String(index + 1).padStart(2,'0');
+        return '<button type="button" data-calendar-date="' + key + '" aria-label="' + monthHeading + (index + 1) + '日' +
+          (key === today ? '，今天' : '') + '" aria-pressed="' + (key === picked) + '"' +
+          (key === today ? ' aria-current="date"' : '') +
+          ((picker.dataset.min && key < picker.dataset.min) || (picker.dataset.max && key > picker.dataset.max) ? ' disabled' : '') +
+          '>' + (index + 1) + '</button>';
+      }).join('') + '</div>';
+  }
+
+  function focusCalendar(picker) {
+    (picker.querySelector('[aria-pressed="true"]:not(:disabled)') ||
+      picker.querySelector('[data-calendar-date]:not(:disabled)') ||
+      picker.querySelector('[data-month-step]:not(:disabled)')).focus({preventScroll: true});
+  }
+
+  function openEditor(variant, type, trigger) {
+    const dialog = variant.querySelector('dialog');
+    const title = type === 'task' ? '添加待办' : '选择日期';
+    const style = variant.dataset.layout;
+    const adding = type === 'task';
+    if (trigger) restoreFocus = trigger;
+    dialog.className = adding ? 'tp-add-sheet' : 'tp-calendar-dialog';
+    const heading = '<h2 id="tp-dialog-title-' + style + '">' + title + '</h2>';
+    dialog.innerHTML = adding
+      ? '<form data-form="add-task" class="tp-add-form" novalidate>' + taskFields(null, 'add') + '</form>'
+      : '<div data-calendar-picker="day">' + heading + calendarGrid(selected) + '</div>';
+    if (adding) {
+      dialog.setAttribute('aria-modal', 'true');
+      dialog.removeAttribute('aria-labelledby');
+      dialog.setAttribute('aria-label', title);
+      dialog.nextElementSibling.tabIndex = -1;
+      dialog.nextElementSibling.setAttribute('aria-label', '保存并关闭添加待办');
+    } else {
+      dialog.nextElementSibling.setAttribute('aria-label', '关闭日期选择');
+    }
+    if (!dialog.open) dialog.show();
+    setPageInert(variant, true);
+    if (adding) {
+      dialog.querySelector('[name="title"]').focus({preventScroll: true});
+      dialog.classList.add('tp-enter');
+    } else {
+      const picker = dialog.querySelector('[data-calendar-picker]');
+      renderCalendar(picker);
+      focusCalendar(picker);
+      dialog.classList.add('tp-enter');
+    }
+  }
+
+  function animateEditPage(screen, opening, source) {
+    const phone = screen.parentElement;
+    const list = phone.querySelector('.tp-scroll');
+    const content = screen.querySelector('.tp-edit-content');
+    const readFrame = (node, properties, fallback) => {
+      if (!node.getAnimations().length) return fallback;
+      const style = getComputedStyle(node);
+      return Object.fromEntries(properties.map(property => [property, style[property]]));
+    };
+    const stillList = {transform: 'none', filter: 'none'};
+    const stillScreen = {transform: 'none', opacity: 1, clipPath: 'inset(0px round 0px)'};
+    const currentList = !opening && readFrame(list, ['transform', 'filter'], null);
+    const currentScreen = !opening && readFrame(screen, ['transform', 'opacity', 'clipPath'], stillScreen);
+    const currentContent = !opening && readFrame(content, ['transform', 'opacity'], {transform: 'none', opacity: 1});
+    for (const surface of [list, screen]) {
+      surface.getAnimations({subtree: true}).forEach(animation => animation.cancel());
+    }
+    screen.querySelector('.tp-motion-source')?.remove();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const viewport = phone.getBoundingClientRect();
+    const card = source?.getBoundingClientRect();
+    const visibleSource = card && card.top < viewport.bottom && card.bottom > viewport.top;
+    const timing = {duration: opening ? 310 : 250, easing: 'cubic-bezier(.2,.7,.24,1)'};
+    const play = (node, from, to) => node.animate(
+      opening ? [from, to] : [to, from],
+      {...timing, fill: !opening && node !== list ? 'forwards' : 'none'}
+    );
+
+    if (!visibleSource) {
+      timing.duration = opening ? 255 : 215;
+      play(list, stillList, currentList || {transform: 'scale(1.035)', filter: 'brightness(.96)'});
+      return play(screen, {transform: 'scale(.965)', opacity: 0}, opening ? stillScreen : currentScreen);
+    }
+
+    timing.duration = opening ? 365 : 300;
+    const left = card.left - viewport.left - phone.clientLeft;
+    const top = card.top - viewport.top - phone.clientTop;
+    const radius = source.matches('.tp-journal') ? 14 : 8;
+    const anchor = {
+      clipPath: 'inset(' + Math.max(0, top) + 'px ' + Math.max(0, screen.clientWidth - left - card.width) +
+        'px ' + Math.max(0, screen.clientHeight - top - card.height) + 'px ' + Math.max(0, left) +
+        'px round ' + radius + 'px)',
+      backgroundColor: source.matches('.tp-journal') ? 'var(--note)' : 'var(--wash)'
+    };
+    const expanded = {...(opening ? stillScreen : currentScreen), backgroundColor: 'var(--paper)'};
+    if (expanded.clipPath === 'none') expanded.clipPath = stillScreen.clipPath;
+
+    const preview = document.createElement('div');
+    preview.className = 'tp-motion-source';
+    preview.inert = true;
+    preview.setAttribute('aria-hidden', 'true');
+    Object.assign(preview.style, {top: top + 'px', left: left + 'px', width: card.width + 'px', height: card.height + 'px'});
+    preview.append(source.cloneNode(true));
+    screen.append(preview);
+    const previewFrames = opening ? [{opacity: 1}, {opacity: 0, offset: .44}, {opacity: 0}]
+      : [{opacity: 0}, {opacity: 0, offset: .52}, {opacity: 1}];
+    preview.animate(previewFrames, {...timing, fill: 'forwards'});
+    const incoming = {opacity: 0, transform: 'translateY(8px)'};
+    const settled = {opacity: 1, transform: 'none'};
+    content.animate(opening ? [incoming, {...incoming, offset: .21}, settled]
+      : [currentContent, {...incoming, offset: .68}, incoming], {...timing, fill: opening ? 'none' : 'forwards'});
+    play(list, stillList, currentList || {transform: 'none', filter: 'brightness(.91)'});
+    const animation = play(screen, anchor, expanded);
+    animation.finished.then(() => preview.remove(), () => preview.remove());
+    return animation;
+  }
+
+  function openEditPage(variant, title, content, source) {
+    const dialog = variant.querySelector('dialog');
+    dialog.insertAdjacentHTML('beforebegin', '<section class="tp-edit-screen" aria-labelledby="tp-edit-title"><div class="tp-edit-content">' +
+      '<header><button type="button" class="tp-icon tp-back-button" data-action="save-edit-and-back" aria-label="返回并保存">' +
+      '<span class="tp-action-symbol tp-up-symbol tp-back-symbol" aria-hidden="true"></span></button></header>' +
+      '<main><h1 id="tp-edit-title">' + title + '</h1>' + content + '</main></div></section>');
+    setPageInert(variant, true);
+    variant.querySelector('[data-action="save-edit-and-back"]').focus({preventScroll: true});
+    animateEditPage(variant.querySelector('.tp-edit-screen'), true, source);
+  }
+
+  function saveTaskEdit(form) {
+    const {title: input, start, due, done} = form.elements;
+    const title = input.value.trim();
+    const error = form.querySelector('[data-task-error]');
+    let issue = '';
+    if (!title) issue = '请输入待办内容。';
+    else if (due.value && due.value < start.value) issue = '截止日期不能早于开始日期。';
+    else if (done.value && (done.value < start.value || done.value > today)) issue = '完成日期需要在开始日期和今天之间。';
+    if (issue) {
+      error.textContent = issue;
+      error.hidden = false;
+      if (!title) input.focus();
+      return false;
+    }
+    const id = Number(form.dataset.id);
+    const task = tasks.find(item => item.id === id);
+    Object.assign(task, {title, start: start.value, due: due.value});
+    setTaskCompletion(task, done.value || undefined);
+    return true;
+  }
+
+  function saveEditAndBack(variant) {
+    const screen = variant.querySelector('.tp-edit-screen');
+    if (screen.inert) return;
+    const form = screen.querySelector('[data-form="edit-task"]');
+    if (form && !saveTaskEdit(form)) return;
+    if (!form) journals[selected] = screen.querySelector('textarea').value;
+    const list = variant.querySelector('.tp-scroll');
+    const focusSelector = form ? '[data-action="edit-task"][data-id="' + form.dataset.id + '"]' : '[data-action="edit-journal"]';
+    const scrollTop = list.scrollTop;
+    list.querySelector('main').innerHTML = '<h1>' + dayTitle(selected) + '</h1>' + dayContent();
+    list.scrollTop = scrollTop;
+    const trigger = list.querySelector(focusSelector);
+    const target = form ? trigger?.closest('.tp-row') : trigger;
+    const finish = () => {
+      screen.remove();
+      setPageInert(variant, false);
+      (trigger || list.querySelector('[data-action="menu"]')).focus({preventScroll: true});
+    };
+    screen.inert = true;
+    const animation = animateEditPage(screen, false, target);
+    if (animation) animation.finished.then(finish);
+    else finish();
+  }
+
+  function openTaskCalendar(variant, trigger, field) {
+    const dialog = variant.querySelector('dialog');
+    const editor = trigger.form;
+    const key = editor.elements[field].value;
+    const min = field === 'start' ? '' : editor.elements.start.value;
+    const max = field === 'done' ? today : '';
+    const anchor = key || (min > today ? min : today);
+    const canClear = field !== 'start' && key;
+    const screen = editor.closest('.tp-edit-screen');
+    if (screen) screen.inert = true;
+    else editor.hidden = true;
+    dialog.className = 'tp-calendar-dialog';
+    dialog.insertAdjacentHTML('beforeend', '<div data-calendar-picker="task" data-field="' + field +
+      '" data-min="' + min + '" data-max="' + max + '"><h2 id="tp-task-calendar-' + variant.dataset.layout + '">' +
+      dateLabels[field] + '</h2>' + calendarGrid(key, anchor) +
+      (canClear ? '<div class="tp-form-actions"><button type="button" class="tp-action" data-action="clear-task-date">清除</button></div>' : '') +
+      '</div>');
+    dialog.setAttribute('aria-labelledby', 'tp-task-calendar-' + variant.dataset.layout);
+    dialog.nextElementSibling.setAttribute('aria-label', '关闭日期选择');
+    if (!dialog.open) dialog.show();
+    const picker = dialog.querySelector('[data-calendar-picker="task"]');
+    renderCalendar(picker);
+    focusCalendar(picker);
+    dialog.classList.add('tp-enter');
+  }
+
+  function closeTaskCalendar(variant, value) {
+    const dialog = variant.querySelector('dialog');
+    const calendar = dialog.querySelector('[data-calendar-picker="task"]');
+    const editor = variant.querySelector('[data-form="edit-task"], [data-form="add-task"]');
+    const field = calendar.dataset.field;
+    const trigger = editor.querySelector('[data-task-date="' + field + '"]');
+    if (value !== undefined) {
+      editor.elements[field].value = value;
+      trigger.querySelector('.tp-field-value').textContent = dateValue(value);
+      trigger.setAttribute('aria-label', dateLabels[field] + '：' + dateValue(value));
+      editor.querySelector('[data-task-error]').hidden = true;
+    }
+    calendar.remove();
+    dialog.classList.remove('tp-calendar-dialog', 'tp-enter');
+    const adding = editor.dataset.form === 'add-task';
+    if (adding) {
+      dialog.removeAttribute('aria-labelledby');
+      dialog.classList.add('tp-add-sheet');
+      dialog.nextElementSibling.setAttribute('aria-label', '保存并关闭添加待办');
+      editor.hidden = false;
+    } else {
+      dialog.close();
+      dialog.setAttribute('aria-labelledby', 'tp-dialog-title-' + variant.dataset.layout);
+      dialog.nextElementSibling.setAttribute('aria-label', '关闭弹窗');
+      editor.closest('.tp-edit-screen').inert = false;
+    }
+    trigger.focus({preventScroll: true});
+  }
+
+  function dismissDialog(variant) {
+    const dialog = variant.querySelector('dialog[open]');
+    const addForm = dialog?.querySelector('[data-form="add-task"]');
+    if (dialog?.querySelector('[data-calendar-picker="task"]')) closeTaskCalendar(variant);
+    else if (addForm) submitAddTask(addForm, true);
+    else closeEditor(variant);
+  }
+
+  function closeEditor(variant) {
+    const dialog = variant.querySelector('dialog');
+    dialog.close();
+    dialog.removeAttribute('aria-modal');
+    dialog.removeAttribute('aria-label');
+    dialog.nextElementSibling.removeAttribute('tabindex');
+    dialog.nextElementSibling.setAttribute('aria-label', '关闭弹窗');
+    dialog.setAttribute('aria-labelledby', 'tp-dialog-title-' + variant.dataset.layout);
+    setPageInert(variant, false);
+    restoreFocus?.focus({preventScroll: true});
+    restoreFocus = null;
+  }
+
+  function startSelection(variant, id) {
+    selecting = true;
+    selection.add(id);
+    restoreFocus = null;
+    render();
+    variant.querySelector('[data-pick="' + id + '"]')?.focus();
+  }
+
+  function clearSelection() {
+    selecting = false;
+    selection.clear();
+  }
+
+  function confirmBulkDelete(variant, trigger) {
+    const dialog = variant.querySelector('dialog');
+    restoreFocus = trigger;
+    dialog.className = '';
+    dialog.innerHTML = '<h2 id="tp-dialog-title-' + variant.dataset.layout + '">删除 ' + selection.size + ' 项待办？</h2>' +
+      '<p class="tp-feedback">这些待办也会从其他日期和周回顾中移除。</p>' +
+      '<div class="tp-form-actions"><button type="button" data-action="close-dialog">取消</button>' +
+      '<button type="button" class="tp-danger" data-action="delete-bulk">确认删除</button></div>';
+    dialog.show();
+    setPageInert(variant, true);
+    dialog.querySelector('[data-action="close-dialog"]').focus();
+  }
+
+  function animateNavigation(variant, outgoing, scrollTop, motion) {
+    if (!motion || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const incoming = variant.querySelector('.tp-scroll');
+    outgoing.classList.remove('tp-page-incoming');
+    outgoing.classList.add('tp-page-outgoing');
+    outgoing.inert = true;
+    outgoing.setAttribute('aria-hidden', 'true');
+    incoming.classList.add('tp-page-incoming');
+    incoming.after(outgoing);
+    outgoing.scrollTop = scrollTop;
+
+    const resting = {transform: 'none', opacity: 1, filter: 'none'};
+    const back = motion === 'back';
+    if (back) outgoing.classList.add('tp-page-front');
+    const arrive = {transform: back ? 'translateX(-22%)' : 'translateX(100%)', filter: back ? 'brightness(.93)' : 'none'};
+    const leave = {transform: back ? 'translateX(100%)' : 'translateX(-22%)', filter: back ? 'none' : 'brightness(.93)'};
+    const timing = {duration: 300, easing: 'cubic-bezier(.2,.7,.24,1)', fill: 'both'};
+    const oldAnimation = outgoing.animate([resting, leave], timing);
+    const newAnimation = incoming.animate([arrive, resting], timing);
+    const finish = () => {
+      outgoing.remove();
+      incoming.classList.remove('tp-page-incoming');
+      oldAnimation.cancel();
+      newAnimation.cancel();
+    };
+    Promise.all([oldAnimation.finished, newAnimation.finished]).then(finish, finish);
+  }
+
+  function navigate(variant, next, date = selected, motion) {
+    const outgoing = variant.querySelector('.tp-scroll');
+    const scrollTop = outgoing.scrollTop;
+    outgoing.getAnimations().forEach(animation => animation.cancel());
+    clearSelection();
+    page = next;
+    selected = date;
+    drawer = null;
+    if (page === 'week') reviewDay = selected;
+    render();
+    variant.querySelector('.tp-scroll').scrollTop = 0;
+    animateNavigation(variant, outgoing, scrollTop, motion);
+    variant.querySelector(page === 'day' ? '[data-action="menu"]' : '[data-go="day"]').focus({preventScroll: true});
+  }
+
+  function changePalette(variant, palette) {
+    if (root.dataset.theme === palette) {
+      setDrawer(variant, false);
+      return;
+    }
+    const outgoing = variant.querySelector('.tp-scroll');
+    const scrollTop = outgoing.scrollTop;
+    outgoing.getAnimations().forEach(animation => animation.cancel());
+    const oldColors = getComputedStyle(outgoing);
+    for (const color of ['--paper', '--surface', '--ink', '--dim', '--line', '--wash', '--primary', '--on-primary', '--late', '--note']) {
+      outgoing.style.setProperty(color, oldColors.getPropertyValue(color));
+    }
+    root.dataset.theme = palette;
+    drawer = null;
+    render();
+    animateNavigation(variant, outgoing, scrollTop, 'push');
+    variant.querySelector('[data-action="menu"]').focus({preventScroll: true});
+  }
+
+  root.addEventListener('click', event => {
+    const trigger = event.target.closest('button');
+    const variant = trigger?.closest('[data-layout]');
+    if (!variant) return;
+    const {action, go, open, step, id, monthStep, calendarDate, taskDate, palette, reviewDay: pickedDay} = trigger.dataset;
+    if (action === 'toggle-palette') {
+      const options = variant.querySelector('.tp-palettes');
+      const open = options.hidden;
+      options.hidden = !open;
+      trigger.setAttribute('aria-expanded', String(open));
+      if (open) options.querySelector('[aria-pressed="true"]').focus();
+    } else if (palette) {
+      changePalette(variant, palette);
+    } else if (pickedDay) {
+      reviewDay = pickedDay;
+      variant.querySelectorAll('[data-review-day]').forEach(button => button.setAttribute('aria-pressed', String(button === trigger)));
+      variant.querySelector('[data-review-content]').innerHTML = weeklyDay(reviewDay);
+    } else if (taskDate) openTaskCalendar(variant, trigger, taskDate);
+    else if (monthStep) {
+      const picker = trigger.closest('[data-calendar-picker]');
+      const calendar = picker.querySelector('[data-calendar-month]');
+      const [year, month] = calendar.dataset.calendarMonth.split('-').map(Number);
+      const index = year * 12 + month - 1 + Number(monthStep);
+      calendar.dataset.calendarMonth = String(Math.floor(index / 12)).padStart(4,'0') +
+        '-' + String(index % 12 + 1).padStart(2,'0');
+      renderCalendar(picker);
+      const next = calendar.querySelector('[data-month-step="' + monthStep + '"]:not(:disabled)');
+      if (next) next.focus();
+      else focusCalendar(picker);
+    } else if (calendarDate) {
+      const picker = trigger.closest('[data-calendar-picker]');
+      if (picker.dataset.calendarPicker === 'task') closeTaskCalendar(variant, calendarDate);
+      else {
+        const changed = calendarDate !== selected;
+        const motion = calendarDate < selected ? 'back' : 'push';
+        closeEditor(variant);
+        if (changed) navigate(variant, 'day', calendarDate, motion);
+      }
+    } else if (go === 'date') {
+      setDrawer(variant, false);
+      openEditor(variant, 'date', variant.querySelector('[data-action="menu"]'));
+    } else if (go === 'today') navigate(variant, 'day', today, 'push');
+    else if (go === 'day') navigate(variant, 'day', selected, 'back');
+    else if (go) navigate(variant, go, selected, 'push');
+    else if (step) {
+      const offset = Number(step);
+      navigate(variant, 'day', shiftDay(selected, offset), offset < 0 ? 'back' : 'push');
+      variant.querySelector('[data-step="' + step + '"]').focus({preventScroll: true});
+    } else if (open) openEditor(variant, open, trigger);
+    else if (action === 'edit-task') {
+      const task = tasks.find(item => item.id === Number(id));
+      if (task) openEditPage(variant, '待办', '<form class="tp-detail-form" data-form="edit-task" data-id="' + task.id +
+        '" novalidate>' + taskFields(task, 'detail') + '</form>', trigger.closest('.tp-row'));
+    } else if (action === 'edit-journal') {
+      openEditPage(variant, '日记', '<p class="tp-muted">' + formatDate(selected, true) + '</p>' +
+        '<textarea name="journal" class="tp-journal-editor" aria-label="日记内容" placeholder="写下这一天的记录">\n' +
+        escapeText(journals[selected]) + '</textarea>', trigger);
+    } else if (action === 'save-edit-and-back') saveEditAndBack(variant);
+    else if (action === 'exit-selection') {
+      clearSelection();
+      render();
+      (variant.querySelector('[data-action="edit-task"]') || variant.querySelector('[data-action="menu"]')).focus();
+    } else if (action === 'confirm-bulk') confirmBulkDelete(variant, trigger);
+    else if (action === 'delete-bulk') {
+      for (let index = tasks.length - 1; index >= 0; index--) {
+        if (selection.has(tasks[index].id)) tasks.splice(index, 1);
+      }
+      clearSelection();
+      restoreFocus = null;
+      render();
+      (variant.querySelector('[data-action="edit-task"]') || variant.querySelector('[data-action="menu"]')).focus();
+    } else if (action === 'menu') setDrawer(variant, true);
+    else if (action === 'close-menu') setDrawer(variant, false);
+    else if (action === 'close-dialog') dismissDialog(variant);
+    else if (action === 'clear-task-date') closeTaskCalendar(variant, '');
+    else if (action === 'import' || action === 'export') {
+      variant.querySelector('[data-backup-status]').textContent = action === 'import'
+        ? '正式版将在这里打开文件选择器。' : '正式版将在这里打开保存位置选择器。';
+    }
+  });
+
+  root.addEventListener('change', event => {
+    const input = event.target;
+    if (input.matches('[data-pick]')) {
+      const id = Number(input.dataset.pick);
+      const variant = input.closest('[data-layout]');
+      if (input.checked) selection.add(id);
+      else selection.delete(id);
+      render();
+      variant.querySelector('[data-pick="' + id + '"]').focus();
+      return;
+    }
+    if (!input.matches('[data-task]')) return;
+    const task = tasks.find(item => item.id === Number(input.dataset.task));
+    const variant = input.closest('[data-layout]');
+    setTaskCompletion(task, input.checked ? today : undefined);
+    render();
+    variant.querySelector('[data-task="' + task.id + '"]')?.focus({preventScroll: true});
+  });
+
+  root.addEventListener('input', event => {
+    const input = event.target;
+    if (input.name === 'title' && input.form?.dataset.form === 'edit-task') {
+      input.form.querySelector('[data-task-error]').hidden = true;
+    }
+    if (input.name === 'title' && input.form?.dataset.form === 'add-task') {
+      input.form.querySelector('[type="submit"]').disabled = !input.value.trim();
+    }
+    if (input.dataset.note === 'weekly') weekly[weekStart(selected)] = input.value;
+  });
+
+  function submitAddTask(form, closeAfterSave) {
+    const variant = form.closest('[data-layout]');
+    const {title: titleInput, start: startInput, due: dueInput} = form.elements;
+    const title = titleInput.value.trim();
+    if (!title) {
+      if (closeAfterSave) closeEditor(variant);
+      return;
+    }
+    const start = startInput.value;
+    const due = dueInput.value;
+    const error = form.querySelector('[data-task-error]');
+    if (due && due < start) {
+      error.textContent = '截止日期不能早于开始日期。';
+      error.hidden = false;
+      form.querySelector('[data-task-date="due"]').focus();
+      return;
+    }
+    tasks.unshift({id: nextId++, title, start, due});
+    variant.querySelector('main').innerHTML = '<h1>' + dayTitle(selected) + '</h1>' + dayContent();
+    restoreFocus = variant.querySelector('[data-open="task"]');
+    if (closeAfterSave) {
+      closeEditor(variant);
+      return;
+    }
+    titleInput.value = '';
+    for (const field of ['start', 'due']) {
+      form.elements[field].value = field === 'start' ? today : '';
+      const trigger = form.querySelector('[data-task-date="' + field + '"]');
+      const label = dateValue(form.elements[field].value);
+      trigger.querySelector('.tp-field-value').textContent = label;
+      trigger.setAttribute('aria-label', dateLabels[field] + '：' + label);
+    }
+    error.hidden = true;
+    form.querySelector('[type="submit"]').disabled = true;
+    titleInput.focus({preventScroll: true});
+  }
+
+  root.addEventListener('submit', event => {
+    const form = event.target;
+    if (!form.matches('[data-form]')) return;
+    event.preventDefault();
+    if (form.dataset.form === 'add-task') {
+      submitAddTask(form, false);
+    }
+  });
+
+  root.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const variant = event.target.closest('[data-layout]');
+    if (!variant) return;
+    if (openOverlay(variant)) dismissDialog(variant);
+    else if (variant.querySelector('.tp-edit-screen')) saveEditAndBack(variant);
+    else if (drawer) setDrawer(variant, false);
+    else if (selecting) variant.querySelector('[data-action="exit-selection"]')?.click();
+  });
+
+  let swipe;
+  let press;
+  let suppressRelease = false;
+
+  function cancelPress() {
+    if (press) clearTimeout(press.timer);
+    press = null;
+  }
+
+  root.addEventListener('pointerdown', event => {
+    const done = event.target.closest('.tp-add-form [type="submit"]:not(:disabled)');
+    if (done && event.isPrimary && event.button === 0 && document.activeElement === done.form.elements.title) {
+      event.preventDefault();
+    }
+    suppressRelease = false;
+    const row = event.target.closest('[data-selectable]');
+    if (row && !selecting && event.isPrimary && event.button === 0 &&
+      !event.target.closest('button:not([data-action="edit-task"])')) {
+      const variant = row.closest('[data-layout]');
+      const id = Number(row.dataset.selectable);
+      press = {id: event.pointerId, x: event.clientX, y: event.clientY, timer: setTimeout(() => {
+        press = null;
+        swipe = null;
+        suppressRelease = true;
+        startSelection(variant, id);
+      }, 480)};
+    }
+    const phone = event.target.closest('.tp-phone');
+    if (!phone || page !== 'day' || !event.isPrimary || openOverlay(phone) || phone.querySelector('.tp-edit-screen') ||
+      event.target.closest('input, textarea, button')) return;
+    const variant = phone.closest('[data-layout]');
+    if (drawer !== variant && event.clientX - phone.getBoundingClientRect().left > 34) return;
+    swipe = {variant, id: event.pointerId, x: event.clientX, y: event.clientY};
+  });
+  root.addEventListener('pointermove', event => {
+    if (press && event.pointerId === press.id &&
+      Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) cancelPress();
+  });
+  root.addEventListener('pointercancel', () => { swipe = null; cancelPress(); });
+  root.addEventListener('contextmenu', event => {
+    if (event.target.closest('[data-selectable]') && (press || suppressRelease)) event.preventDefault();
+  });
+  root.addEventListener('click', event => {
+    if (!suppressRelease || !event.detail) return;
+    suppressRelease = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+  root.addEventListener('pointerup', event => {
+    if (press && event.pointerId === press.id) cancelPress();
+    if (!swipe || event.pointerId !== swipe.id) return;
+    const {variant, x, y} = swipe;
+    swipe = null;
+    const dx = event.clientX - x;
+    if (Math.abs(dx) < 55 || Math.abs(dx) < 1.4 * Math.abs(event.clientY - y)) return;
+    if (dx > 0 && drawer !== variant) setDrawer(variant, true);
+    if (dx < 0 && drawer === variant) setDrawer(variant, false);
+  });
+
+  render();
+})();
+</script>
+
+</body>
+</html>

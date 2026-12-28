@@ -42,6 +42,7 @@
         <item name="paletteOnAccent">@color/blue_on_accent</item>
         <item name="paletteWash">@color/blue_wash</item>
         <item name="paletteError">@color/blue_error</item>
+        <item name="paletteLine">@color/blue_line</item>
         <item name="paletteNote">@color/blue_note</item>
     </style>
 
@@ -54,6 +55,7 @@
         <item name="paletteOnAccent">@color/pine_on_accent</item>
         <item name="paletteWash">@color/pine_wash</item>
         <item name="paletteError">@color/pine_error</item>
+        <item name="paletteLine">@color/pine_line</item>
         <item name="paletteNote">@color/pine_note</item>
     </style>
 
@@ -66,6 +68,7 @@
         <item name="paletteOnAccent">@color/ink_on_accent</item>
         <item name="paletteWash">@color/ink_wash</item>
         <item name="paletteError">@color/ink_error</item>
+        <item name="paletteLine">@color/ink_line</item>
         <item name="paletteNote">@color/ink_note</item>
     </style>
 
@@ -80,8 +83,11 @@
     <attr name="paletteWash" format="color" />
     <attr name="paletteError" format="color" />
 
-    <item name="task_title" type="id" />
-    <item name="task_check" type="id" />
-    <item name="task_row" type="id" />
+    <attr name="paletteLine" format="color" />
     <attr name="paletteNote" format="color" />
+
+    <item name="day_date" type="id" />
+    <item name="task_check" type="id" />
+    <item name="task_title" type="id" />
+    <item name="task_row" type="id" />
 </resources>

@@ -47,7 +47,8 @@ final class TaskFormActions {
 
     static void chooseTaskDue(LocalDate current, LocalDate start, LocalDate target) {
         openTaskDate("Due Date", current);
-        selectDate(current == null ? start : current, target);
+        LocalDate today = LocalDate.now();
+        selectDate(current == null ? (start.isAfter(today) ? start : today) : current, target);
     }
 
     static void chooseTaskCompletion(LocalDate current, LocalDate target) {
@@ -62,7 +63,7 @@ final class TaskFormActions {
 
     private static void openTaskDate(String field, LocalDate current) {
         String value = current == null ? "Not set" : fullTaskDate(current);
-        onView(withText(field + ": " + value)).inRoot(isDialog()).perform(scrollTo(), click());
+        onView(withContentDescription(field + ": " + value)).inRoot(isDialog()).perform(scrollTo(), click());
     }
 
     static void tapOutsideCapture() {

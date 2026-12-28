@@ -1,6 +1,6 @@
 package com.yiweiboi.todo;
 
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
@@ -38,7 +38,7 @@ enum Palette {
         return surface;
     }
 
-    static void placeSheet(AlertDialog dialog) {
+    static void placeSheet(Dialog dialog) {
         Window window = dialog.getWindow();
         window.setBackgroundDrawable(sheetSurface(dialog.getContext()));
         window.setGravity(Gravity.BOTTOM);

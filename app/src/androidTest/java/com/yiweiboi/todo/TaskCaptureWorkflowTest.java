@@ -106,9 +106,9 @@ public class TaskCaptureWorkflowTest {
     private static void assertFreshDraft(LocalDate today) {
         onView(withId(R.id.task_title)).inRoot(isDialog())
                 .check(matches(hasFocus())).check(matches(withText("")));
-        onView(withText("Start Date: " + fullTaskDate(today))).inRoot(isDialog())
+        onView(withContentDescription("Start Date: " + fullTaskDate(today))).inRoot(isDialog())
                 .check(matches(isDisplayed()));
-        onView(withText("Due Date: Not set")).inRoot(isDialog()).check(matches(isDisplayed()));
+        onView(withContentDescription("Due Date: Not set")).inRoot(isDialog()).check(matches(isDisplayed()));
     }
 
     private static void assertInvalidDraft(String task) {

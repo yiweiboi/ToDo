@@ -10,6 +10,7 @@ import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.ViewMatchers.isChecked;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
+import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
 import static com.yiweiboi.todo.NavigationActions.openDrawer;
@@ -20,14 +21,16 @@ import static org.hamcrest.Matchers.not;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.espresso.ViewInteraction;
+import androidx.test.espresso.action.GeneralLocation;
+import androidx.test.espresso.action.GeneralSwipeAction;
+import androidx.test.espresso.action.Press;
+import androidx.test.espresso.action.Swipe;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.FormatStyle;
 import java.util.UUID;
 
 @RunWith(AndroidJUnit4.class)
@@ -54,14 +57,13 @@ public class AppearanceWorkflowTest {
 
     @Test
     public void changesBothAlternatePalettesAndReturnsToBlueOnTheSameDate() {
-        String yesterday = LocalDate.now().minusDays(1)
-                .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM));
+        String yesterday = CalendarActions.dayHeading(LocalDate.now().minusDays(1));
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             onView(withContentDescription("Previous day")).perform(click());
             changePalette(BLUE, PINE, yesterday);
 
             openDestination("Weekly Entry");
-            onView(allOf(withContentDescription("Back"), withText("←"))).perform(click());
+            onView(withContentDescription("Back")).perform(click());
             changePalette(PINE, INK, yesterday);
 
             openDestination("Choose Date");
@@ -76,7 +78,7 @@ public class AppearanceWorkflowTest {
     }
 
     @Test
-    public void switchingPaletteKeepsTheTaskSelectionAndScrollPosition() {
+    public void drawerSwipeIsDisabledDuringTaskSelection() {
         String suffix = UUID.randomUUID().toString();
         String task = "Selected task " + suffix;
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
@@ -88,14 +90,13 @@ public class AppearanceWorkflowTest {
             tapOutsideCapture();
             onView(withText(task)).perform(scrollTo(), longClick());
             onView(withText("1 selected")).perform(scrollTo()).check(matches(isDisplayed()));
-            onView(withText("Daily Entry")).perform(scrollTo()).check(matches(isDisplayed()));
-
-            openDrawer();
-            appearance(BLUE).perform(click());
-            onView(withText(PINE)).perform(click());
-
-            onView(withText("Daily Entry")).check(matches(isDisplayed()));
+            onView(withId(android.R.id.content)).perform(new GeneralSwipeAction(Swipe.FAST,
+                    GeneralLocation.CENTER, GeneralLocation.CENTER_RIGHT, Press.FINGER));
+            onView(allOf(withText("Choose Date"), isDisplayed())).check(doesNotExist());
             onView(withText("1 selected")).perform(scrollTo()).check(matches(isDisplayed()));
+            onView(withContentDescription("Exit selection")).perform(click());
+            openDrawer();
+            onView(allOf(withText("Choose Date"), isDisplayed())).check(matches(isDisplayed()));
         }
     }
 

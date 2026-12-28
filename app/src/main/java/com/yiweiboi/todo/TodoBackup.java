@@ -27,10 +27,11 @@ import java.util.Set;
 final class TodoBackup {
     private static final String FORMAT = "todo-backup-1";
     private static final String COMPLETION_ORDER = "completion_order";
+    private static final String PINNED = "pinned";
     // These names are part of the v1 file format as well as the current SQLite schema.
     private static final List<Section> SECTIONS = Arrays.asList(
             new Section("tasks", Arrays.asList("id", "title", "start_date", "due_date", "completion_date",
-                    COMPLETION_ORDER)),
+                    COMPLETION_ORDER, PINNED)),
             new Section("daily_entries", Arrays.asList("day", "body")),
             new Section("weekly_entries", Arrays.asList("day", "body")));
 
@@ -71,8 +72,13 @@ final class TodoBackup {
                     if (column.equals(COMPLETION_ORDER) && rows.isNull(i)) {
                         continue;
                     }
+                    if (column.equals(PINNED) && rows.getInt(i) == 0) {
+                        continue;
+                    }
                     writer.name(column);
-                    if (column.equals("id") || column.equals(COMPLETION_ORDER)) {
+                    if (column.equals(PINNED)) {
+                        writer.value(rows.getInt(i) == 1);
+                    } else if (column.equals("id") || column.equals(COMPLETION_ORDER)) {
                         writer.value(rows.getLong(i));
                     } else {
                         writer.value(rows.getString(i));
@@ -182,6 +188,8 @@ final class TodoBackup {
                         throw new IOException("Expected a task ID");
                     }
                     row.put(column, Long.parseLong(reader.nextString()));
+                } else if (column.equals(PINNED)) {
+                    row.put(column, reader.nextBoolean() ? 1 : 0);
                 } else if (column.equals(COMPLETION_ORDER)) {
                     if (reader.peek() == JsonToken.NULL) {
                         reader.nextNull();
@@ -214,9 +222,10 @@ final class TodoBackup {
                 }
             }
             reader.endObject();
-            // Older v1 backups omit the optional order.
+            // Older v1 backups omit the optional order and pin state.
             if (section.table().equals("tasks")) {
                 columns.add(COMPLETION_ORDER);
+                columns.add(PINNED);
                 if (row.containsKey(COMPLETION_ORDER) && row.getAsString("completion_date") == null) {
                     throw new IOException("Completion order requires a completion date");
                 }

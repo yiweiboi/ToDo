@@ -1,11 +1,10 @@
 package com.yiweiboi.todo;
 
 import android.animation.ValueAnimator;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
-import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -19,6 +18,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.graphics.Typeface;
 
 import androidx.core.view.ViewCompat;
 
@@ -45,7 +45,8 @@ final class MonthCalendar {
     private final LocalDate initialDate;
     private LocalDate today;
     private YearMonth month;
-    private AlertDialog dialog;
+    private Dialog dialog;
+    private Runnable onClosed;
     private Consumer<LocalDate> onDateSelected;
     private Button previous;
     private Button next;
@@ -65,7 +66,10 @@ final class MonthCalendar {
         this.earliestDate = earliestDate;
         this.stopAtToday = stopAtToday;
         initialDate = initial;
-        month = position == null ? YearMonth.from(initial) : YearMonth.parse(position.getString("month"));
+        LocalDate earliest = earliestDate.get();
+        LocalDate anchor = initial != null ? initial
+                : earliest != null && earliest.isAfter(today) ? earliest : today;
+        month = position == null ? YearMonth.from(anchor) : YearMonth.parse(position.getString("month"));
         locale = context.getResources().getConfiguration().getLocales().get(0);
         monthFormat = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "yMMMM"), locale);
         dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale);
@@ -82,10 +86,35 @@ final class MonthCalendar {
     }
 
     void show(int title, Consumer<LocalDate> onDateSelected, Runnable onDismissed, Runnable onCleared) {
+        dialog = new Dialog(context);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setTitle(title);
+        dialog.setContentView(createContent(title, onDateSelected, dialog::dismiss, onCleared));
+        Window window = dialog.getWindow();
+        window.getDecorView();
+        Palette.placeSheet(dialog);
+        window.setWindowAnimations(
+                ValueAnimator.areAnimatorsEnabled() ? R.style.MonthPickerAnimation : 0);
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.setOnDismissListener(ignored -> onDismissed.run());
+        dialog.show();
+        focusDate();
+    }
+
+    LinearLayout createContent(int title, Consumer<LocalDate> onDateSelected, Runnable onClosed,
+                               Runnable onCleared) {
+        this.onDateSelected = onDateSelected;
+        this.onClosed = onClosed;
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        int inset = dp(12);
-        content.setPadding(inset, 0, inset, inset);
+        int inset = dp(17);
+        content.setPadding(inset, inset, inset, inset);
+        TextView caption = new TextView(context);
+        caption.setText(title);
+        caption.setTextSize(17);
+        caption.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        ViewCompat.setAccessibilityHeading(caption, true);
+        content.addView(caption);
 
         LinearLayout header = new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -93,20 +122,26 @@ final class MonthCalendar {
         next = monthButton("›", R.string.next_month, 1);
         heading = new TextView(context);
         heading.setGravity(Gravity.CENTER);
-        heading.setTextSize(18);
+        heading.setTextSize(15);
+        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         ViewCompat.setAccessibilityHeading(heading, true);
         heading.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        header.addView(previous, dp(48), dp(48));
+        header.addView(previous, dp(44), dp(44));
         header.addView(heading, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
-        header.addView(next, dp(48), dp(48));
-        content.addView(header);
+        header.addView(next, dp(44), dp(44));
+        LinearLayout.LayoutParams headerPosition = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        headerPosition.topMargin = dp(10);
+        content.addView(header, headerPosition);
 
         LinearLayout weekdays = new LinearLayout(context);
         for (DayOfWeek weekday : DayOfWeek.values()) {
             TextView label = new TextView(context);
             label.setText(weekday.getDisplayName(TextStyle.SHORT, locale));
+            label.setTextSize(12);
+            label.setTextColor(Palette.color(context, R.attr.paletteMuted));
             label.setGravity(Gravity.CENTER);
-            weekdays.addView(label, new LinearLayout.LayoutParams(0, dp(28), 1));
+            weekdays.addView(label, new LinearLayout.LayoutParams(0, dp(30), 1));
         }
         content.addView(weekdays);
 
@@ -114,31 +149,36 @@ final class MonthCalendar {
         days.setOrientation(LinearLayout.VERTICAL);
         dayScroll = new ScrollView(context);
         dayScroll.addView(days);
-        content.addView(dayScroll, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(context)
-                .setTitle(title)
-                .setView(content);
+        content.addView(dayScroll, new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 1));
         if (onCleared != null) {
-            builder.setNeutralButton(R.string.clear_date, (ignored, which) -> onCleared.run());
+            Button clear = new Button(context, null, android.R.attr.borderlessButtonStyle);
+            clear.setText(R.string.clear_date);
+            clear.setTextSize(14);
+            clear.setTextColor(Palette.color(context, R.attr.paletteAccent));
+            clear.setAllCaps(false);
+            clear.setOnClickListener(view -> {
+                onCleared.run();
+                onClosed.run();
+            });
+            LinearLayout.LayoutParams clearPosition = new LinearLayout.LayoutParams(
+                    LayoutParams.WRAP_CONTENT, dp(42));
+            clearPosition.gravity = Gravity.END;
+            clearPosition.topMargin = dp(8);
+            content.addView(clear, clearPosition);
         }
-        dialog = builder.create();
-        Window window = dialog.getWindow();
-        // Apply sheet attributes after the floating window installs its theme defaults.
-        window.getDecorView();
-        Palette.placeSheet(dialog);
-        window.setWindowAnimations(
-                ValueAnimator.areAnimatorsEnabled() ? R.style.MonthPickerAnimation : 0);
-        dialog.setCanceledOnTouchOutside(true);
-        dialog.setOnDismissListener(ignored -> onDismissed.run());
-        this.onDateSelected = onDateSelected;
         showMonth();
-        dialog.show();
+        return content;
+    }
+
+    void focusDate() {
+        View focus = selectedButton != null ? selectedButton : previous;
+        focus.requestFocus();
     }
 
     void dismiss() {
-        dialog.setOnDismissListener(null);
-        dialog.dismiss();
+        if (dialog != null) dialog.dismiss();
+        else onClosed.run();
     }
 
     void updateToday(LocalDate newToday) {
@@ -152,7 +192,7 @@ final class MonthCalendar {
     private Button monthButton(String label, int description, int increment) {
         Button button = new Button(context, null, android.R.attr.borderlessButtonStyle);
         button.setText(label);
-        button.setTextSize(24);
+        button.setTextSize(21);
         button.setContentDescription(context.getString(description));
         button.setPadding(0, 0, 0, 0);
         button.setOnClickListener(view -> {
@@ -180,7 +220,9 @@ final class MonthCalendar {
                 int dayOfMonth = rowStart + column - leadingBlanks + 1;
                 View cell = dayOfMonth >= 1 && dayOfMonth <= monthLength
                         ? dateButton(month.atDay(dayOfMonth), earliest) : new View(context);
-                row.addView(cell, new LinearLayout.LayoutParams(0, dp(48), 1));
+                LinearLayout.LayoutParams cellPosition = new LinearLayout.LayoutParams(0, dp(40), 1);
+                cellPosition.setMargins(dp(1), dp(1), dp(1), dp(1));
+                row.addView(cell, cellPosition);
             }
             days.addView(row);
         }
@@ -201,7 +243,7 @@ final class MonthCalendar {
         setDateLabel(button, date, date.equals(today));
         boolean available = isSelectable(date, earliest);
         button.setEnabled(available);
-        button.setAlpha(available ? 1f : 0.38f);
+        button.setAlpha(available ? 1f : 0.35f);
         boolean isSelected = available && date.equals(initialDate);
         styleDate(button, isSelected);
         if (isSelected) {
@@ -209,7 +251,7 @@ final class MonthCalendar {
         }
         button.setOnClickListener(view -> {
             onDateSelected.accept(date);
-            dialog.dismiss();
+            onClosed.run();
         });
         return button;
     }
@@ -221,21 +263,23 @@ final class MonthCalendar {
 
     private void setDateLabel(Button button, LocalDate date, boolean isToday) {
         String description = dateFormat.format(date);
-        int paintFlags = button.getPaintFlags();
         button.setContentDescription(isToday ? context.getString(R.string.calendar_today, description)
                 : description);
-        button.setPaintFlags(isToday ? paintFlags | Paint.UNDERLINE_TEXT_FLAG
-                : paintFlags & ~Paint.UNDERLINE_TEXT_FLAG);
     }
 
     private void styleDate(Button button, boolean selected) {
         button.setSelected(selected);
-        button.setTextColor(Palette.color(context, selected ? R.attr.paletteOnAccent : R.attr.paletteInk));
+        boolean isToday = today.equals(button.getTag());
+        button.setTextColor(Palette.color(context, selected ? R.attr.paletteOnAccent
+                : isToday ? R.attr.paletteAccent : R.attr.paletteInk));
         GradientDrawable background = new GradientDrawable();
-        background.setCornerRadius(dp(8));
+        background.setShape(GradientDrawable.OVAL);
+        if (!selected && today.equals(button.getTag())) {
+            background.setStroke(dp(1), Palette.color(context, R.attr.paletteAccent));
+        }
         background.setColor(selected ? Palette.color(context, R.attr.paletteAccent) : Color.TRANSPARENT);
         GradientDrawable mask = new GradientDrawable();
-        mask.setCornerRadius(dp(8));
+        mask.setShape(GradientDrawable.OVAL);
         mask.setColor(Color.WHITE);
         int ripple = (Palette.color(context, selected ? R.attr.paletteOnAccent : R.attr.paletteAccent) & 0x00FFFFFF)
                 | 0x33000000;

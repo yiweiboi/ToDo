@@ -17,15 +17,12 @@ import static com.yiweiboi.todo.CalendarActions.dateCell;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
 import static org.hamcrest.Matchers.allOf;
 
-import android.graphics.Insets;
-import android.os.Build;
 import android.text.format.DateFormat;
-import android.view.View;
-import android.view.WindowInsets;
 
 import androidx.lifecycle.Lifecycle;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.espresso.action.GeneralSwipeAction;
+import androidx.test.espresso.action.GeneralLocation;
 import androidx.test.espresso.action.Press;
 import androidx.test.espresso.action.Swipe;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -121,11 +118,11 @@ public class NavigationWorkflowTest {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             assertDay("Today", today);
             onView(withContentDescription("Add task")).check(matches(isDisplayed()));
-            onView(withContentDescription("Previous day")).perform(click());
+            onView(withContentDescription("Previous day")).perform(scrollTo(), click());
             assertDay("Yesterday", today.minusDays(1));
-            onView(withContentDescription("Next day")).perform(click());
+            onView(withContentDescription("Next day")).perform(scrollTo(), click());
             assertDay("Today", today);
-            onView(withContentDescription("Next day")).perform(click());
+            onView(withContentDescription("Next day")).perform(scrollTo(), click());
             assertDay("Tomorrow", today.plusDays(1));
         }
     }
@@ -139,23 +136,23 @@ public class NavigationWorkflowTest {
             assertDay(relativeTitle, sunday);
             onView(withText("Daily Entry")).perform(scrollTo()).check(isBelow(withText("Tasks")));
 
-            onView(withContentDescription("Next day")).perform(click());
+            onView(withContentDescription("Next day")).perform(scrollTo(), click());
             assertDay(ChronoUnit.DAYS.between(sunday.plusDays(1), LocalDate.now()) + " days ago",
                     LocalDate.of(2024, 1, 1));
-            onView(withContentDescription("Previous day")).perform(click());
+            onView(withContentDescription("Previous day")).perform(scrollTo(), click());
             assertDay(relativeTitle, sunday);
 
             openDestination("Weekly Entry");
             onView(withText(format(LocalDate.of(2023, 12, 25)) + " – " + format(sunday)))
                     .check(matches(isDisplayed()));
-            onView(allOf(withContentDescription("Back"), withText("←"))).perform(click());
+            onView(withContentDescription("Back")).perform(scrollTo(), click());
             assertDay(relativeTitle, sunday);
 
             openDestination("Backup");
             app.recreate();
             onView(withText("Export backup")).check(matches(isDisplayed()));
             onView(withText("Restore backup")).check(matches(isDisplayed()));
-            onView(allOf(withContentDescription("Back"), withText("←"))).perform(click());
+            onView(withContentDescription("Back")).perform(scrollTo(), click());
             assertDay(relativeTitle, sunday);
 
             openDestination("Today");
@@ -174,7 +171,7 @@ public class NavigationWorkflowTest {
                 openDestination(destination);
 
                 TimeZone.setDefault(TimeZone.getTimeZone("GMT+12:00"));
-                onView(allOf(withContentDescription("Back"), withText("←"))).perform(click());
+                onView(withContentDescription("Back")).perform(scrollTo(), click());
                 assertDay("Yesterday", source);
             }
         } finally {
@@ -183,33 +180,35 @@ public class NavigationWorkflowTest {
     }
 
     @Test
-    public void rightwardSwipeFromLeftEdgeOpensDrawer() {
+    public void rightwardSwipeFromMiddleOfDailyViewOpensDrawer() {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             onView(withId(android.R.id.content)).perform(new GeneralSwipeAction(Swipe.FAST,
-                    view -> edgeSwipePoint(view, 0), view -> edgeSwipePoint(view, 0.85f), Press.FINGER));
+                    GeneralLocation.CENTER, GeneralLocation.CENTER_RIGHT, Press.FINGER));
             onView(allOf(withText("Choose Date"), isDisplayed())).check(matches(isDisplayed()));
         }
     }
 
-    private float[] edgeSwipePoint(View view, float widthFraction) {
-        int[] position = new int[2];
-        view.getLocationOnScreen(position);
-        int safeWidth = view.getWidth();
-        WindowInsets windowInsets = view.getRootWindowInsets();
-        if (Build.VERSION.SDK_INT >= 30 && windowInsets != null) {
-            Insets insets = windowInsets.getInsets(
-                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            position[0] += insets.left;
-            position[1] += insets.top;
-            safeWidth -= insets.left + insets.right;
+    @Test
+    public void rightwardSwipeFromRightOfCenterOpensDrawer() {
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            onView(withId(android.R.id.content)).perform(new GeneralSwipeAction(Swipe.FAST,
+                    GeneralLocation.translate(GeneralLocation.CENTER, .15f, 0),
+                    GeneralLocation.CENTER_RIGHT, Press.FINGER));
+            onView(allOf(withText("Choose Date"), isDisplayed())).check(matches(isDisplayed()));
         }
-        return new float[]{position[0] + 1 + safeWidth * widthFraction,
-                position[1] + 48 * view.getResources().getDisplayMetrics().density};
+    }
+
+    @Test
+    public void rightwardSwipeFromLeftEdgeOpensDrawer() {
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            NavigationActions.swipeFromLeftEdge();
+            onView(allOf(withText("Choose Date"), isDisplayed())).check(matches(isDisplayed()));
+        }
     }
 
     private void assertDay(String title, LocalDate date) {
         onView(allOf(withText(title), isDisplayed())).check(matches(isDisplayed()));
-        onView(withText(format(date))).check(matches(isDisplayed()));
+        onView(withText(CalendarActions.dayHeading(date))).check(matches(isDisplayed()));
     }
 
     private String format(LocalDate date) {

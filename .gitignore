@@ -1,5 +1,31 @@
-.gradle/
+# Android Studio and local SDK configuration
 .idea/
-build/
-local.properties
 *.iml
+local.properties
+
+# Gradle caches and Android build outputs
+.gradle/
+build/
+*.apk
+*.aab
+
+# Local signing and device credentials
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
+signing.properties
+adbkey
+adbkey.pub
+.env
+.env.local
+.env.*.local
+
+# Exported ToDo backups and copies of the app database
+todo-backup-*.json
+/backups/
+todo.db
+todo.db-journal
+todo.db-shm
+todo.db-wal

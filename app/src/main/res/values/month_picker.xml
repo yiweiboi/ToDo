@@ -2,5 +2,6 @@
 <resources>
     <style name="MonthPickerAnimation">
         <item name="android:windowEnterAnimation">@anim/month_picker_slide_up</item>
+        <item name="android:windowExitAnimation">@anim/month_picker_slide_down</item>
     </style>
 </resources>

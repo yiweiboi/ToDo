@@ -6,6 +6,7 @@ import android.animation.ValueAnimator;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.drawable.BitmapDrawable;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.animation.PathInterpolator;
@@ -31,6 +32,27 @@ final class NavigationTransition extends FrameLayout {
         Bitmap source = capture();
         showDestination.run();
         play(source, forward);
+    }
+
+    void crossfade(Runnable showDestination) {
+        Bitmap source = capture();
+        showDestination.run();
+        if (source == null) return;
+
+        BitmapDrawable snapshot = new BitmapDrawable(getResources(), source);
+        snapshot.setBounds(0, 0, getWidth(), getHeight());
+        getOverlay().add(snapshot);
+        motion = ValueAnimator.ofInt(255, 0);
+        motion.setDuration(180);
+        motion.addUpdateListener(animation -> snapshot.setAlpha((int) animation.getAnimatedValue()));
+        motion.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                getOverlay().remove(snapshot);
+                motion = null;
+            }
+        });
+        motion.start();
     }
 
     Bitmap capture() {

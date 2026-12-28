@@ -16,9 +16,11 @@ import android.content.res.ColorStateList;
 import android.database.sqlite.SQLiteException;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -28,26 +30,33 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.text.format.DateFormat;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.InputDevice;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewPropertyAnimator;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.animation.AnimationUtils;
+import android.view.animation.PathInterpolator;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
@@ -57,7 +66,6 @@ import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
 import androidx.core.view.OneShotPreDrawListener;
-import androidx.drawerlayout.widget.DrawerLayout;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -66,13 +74,14 @@ import java.time.format.FormatStyle;
 import java.time.format.TextStyle;
 import java.time.temporal.ChronoUnit;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import java.util.function.Function;
 
 public final class MainActivity extends Activity {
     private static final String SELECTED_DAY = "selectedDay";
@@ -84,23 +93,25 @@ public final class MainActivity extends Activity {
     private static final String APPEARANCE_PALETTE = "appearancePalette";
     private static final int EXPORT_BACKUP = 1;
     private static final int RESTORE_BACKUP = 2;
-    private static final int ADD_BUTTON_SIZE = 56;
-    private static final int ADD_BUTTON_MARGIN = 16;
+    private static final int ADD_BUTTON_SIZE = 58;
+    private static final int ADD_BUTTON_MARGIN = 18;
     private static final int CAPTURE_OUTSIDE_MIN_HEIGHT = 32;
+    private static final int SHEET_SLIDE_DURATION = 200;
 
     private TodoStore store;
     private ScrollView scroll;
     private ImageButton addTaskButton;
     private LinearLayout page;
-    private DrawerLayout drawer;
+    private DailyDrawer drawer;
     private NavigationTransition navigation;
     private Runnable collapseAppearance;
+    private Button todayDestination;
     private LinearLayout dailyHeader;
+    private FrameLayout dailyHeaderArea;
     private TextView dayTitle;
     private TextView dayDate;
-    private ScrollView weeklyHeaderScroll;
-    private LinearLayout weeklyHeader;
     private LinearLayout weekStrip;
+    private LinearLayout weekReview;
     private Button selectedReviewDate;
     private LocalDate selectedDay;
     private LocalDate weekStart;
@@ -112,7 +123,7 @@ public final class MainActivity extends Activity {
     private MonthCalendar dateCalendar;
     private TaskForm taskForm;
     private DailyEntryEditor dailyEntryEditor;
-    private AlertDialog taskDeletionDialog;
+    private Dialog taskDeletionDialog;
     private AlertDialog backupProgress;
     private BackupJob backupJob;
     private OnBackInvokedCallback backCallback;
@@ -134,60 +145,22 @@ public final class MainActivity extends Activity {
             selectedDay = LocalDate.parse(state.getString(SELECTED_DAY));
         }
 
-        LinearLayout screen = new LinearLayout(this);
-        screen.setOrientation(LinearLayout.VERTICAL);
-        screen.setFocusableInTouchMode(true);
-        addDailyHeader(screen);
-        weeklyHeader = new LinearLayout(this);
-        weeklyHeader.setOrientation(LinearLayout.VERTICAL);
-        weeklyHeader.setPadding(dp(20), dp(12), dp(20), 0);
-        weeklyHeaderScroll = new ScrollView(this) {
-            @Override
-            protected void onMeasure(int widthSpec, int heightSpec) {
-                if (MeasureSpec.getMode(heightSpec) == MeasureSpec.AT_MOST) {
-                    // Leave room for the date strip and review when the window height is limited.
-                    int editorLimit = MeasureSpec.getSize(heightSpec) * 3 / 5;
-                    heightSpec = MeasureSpec.makeMeasureSpec(editorLimit, MeasureSpec.AT_MOST);
-                }
-                super.onMeasure(widthSpec, heightSpec);
-            }
-        };
-        weeklyHeaderScroll.addView(weeklyHeader);
-        weeklyHeaderScroll.setVisibility(View.GONE);
-        screen.addView(weeklyHeaderScroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        weekStrip = new LinearLayout(this);
-        weekStrip.setPadding(dp(8), 0, dp(8), 0);
-        weekStrip.setVisibility(View.GONE);
-        screen.addView(weekStrip, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
+        createDailyHeader();
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(20), dp(20), dp(20), dp(24));
+        page.setPadding(dp(21), 0, dp(21), dp(22));
         scroll.addView(page);
-        FrameLayout body = new FrameLayout(this);
-        body.addView(scroll, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         addTaskButton = captureButton(R.drawable.ic_add_task, R.string.add_task,
                 ADD_BUTTON_SIZE / 2, view -> new TaskForm().show(null));
         addTaskButton.setElevation(dp(4));
         addTaskButton.setVisibility(View.GONE);
-        FrameLayout.LayoutParams addPosition = new FrameLayout.LayoutParams(
-                dp(ADD_BUTTON_SIZE), dp(ADD_BUTTON_SIZE), Gravity.BOTTOM | Gravity.RIGHT);
-        addPosition.rightMargin = dp(ADD_BUTTON_MARGIN);
-        addPosition.bottomMargin = dp(ADD_BUTTON_MARGIN);
-        body.addView(addTaskButton, addPosition);
-        screen.addView(body, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        FrameLayout root = new FrameLayout(this);
-        addDrawer(root, screen);
-        applyWindowInsets(getWindow(), root);
+        addDrawer();
+        applyWindowInsets(getWindow(), drawer);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        setContentView(root);
+        setContentView(drawer);
         if (retained instanceof DailyViewState dailyView) {
             taskSelection = dailyView.taskSelection();
             OneShotPreDrawListener.add(scroll, () -> {
@@ -309,93 +282,189 @@ public final class MainActivity extends Activity {
                 taskDeletionDialog.cancel();
             }
         }
+        TaskSelection selection = taskSelection;
+        drawer.setEnabledForDailyView(selection == null);
         updateBackCallback();
         boolean isToday = day.equals(today);
-        boolean showAdd = isToday && taskSelection == null;
+        boolean showAdd = isToday && selection == null;
         addTaskButton.setVisibility(showAdd ? View.VISIBLE : View.GONE);
         page.removeAllViews();
+        int bottomPadding = isToday ? ADD_BUTTON_SIZE + ADD_BUTTON_MARGIN + 14 : 22;
+        page.setPadding(dp(21), 0, dp(21), dp(bottomPadding));
 
         dayTitle.setText(relativeDayTitle(today, day));
-        dayDate.setText(format(day));
-        Runnable updateSelectionHeader = addDailyTaskHeading();
-        addTasks(page, day, today, task -> dailyTaskRow(task, day, isToday, updateSelectionHeader));
+        dayDate.setText(formatDayHeading(day));
+        todayDestination.setBackground(pressBackground(
+                isToday ? R.attr.paletteWash : R.attr.paletteSurface, 10));
+        todayDestination.setTextColor(paletteColor(isToday ? R.attr.paletteAccent : R.attr.paletteInk));
+        List<TodoStore.Task> records = store.forDay(day, today);
+        int remaining = (int) records.stream().filter(task -> !task.isCompleteAsOf(day)).count();
+        Runnable updateSelectionHeader = null;
+        dailyHeaderArea.removeAllViews();
+        dailyHeader.setVisibility(selection == null ? View.VISIBLE : View.INVISIBLE);
+        dailyHeaderArea.addView(dailyHeader, MATCH_PARENT, WRAP_CONTENT);
+        page.addView(dailyHeaderArea);
+        if (selection != null) {
+            updateSelectionHeader = addTaskSelectionHeader(selection, records.size());
+        }
+        addDailyTaskHeading(remaining, selection != null);
+        addTasks(page, records, day, true, isToday, updateSelectionHeader);
         if (!day.isAfter(today)) {
             addDailyEntryCard(day);
         }
-        if (showAdd) {
-            // Leave enough scrolling space to bring the last card above the floating button.
-            page.addView(new View(this), 1, dp(ADD_BUTTON_SIZE + ADD_BUTTON_MARGIN));
-        }
     }
 
-    private Runnable addDailyTaskHeading() {
-        TaskSelection selection = taskSelection;
-        boolean selecting = selection != null;
+    private void showDayAfterTaskToggle(long toggledTaskId) {
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            showDay();
+            return;
+        }
+        Map<Long, Float> oldPositions = new HashMap<>();
+        int oldScrollY = scroll.getScrollY();
+        for (int index = 0; index < page.getChildCount(); index++) {
+            View row = page.getChildAt(index);
+            if (row.getTag() instanceof Long taskId) {
+                oldPositions.put(taskId, row.getY() - oldScrollY);
+            }
+        }
+
+        showDay();
+        View toggledRow = page.findViewWithTag(toggledTaskId);
+        if (toggledRow == null) return;
+        OneShotPreDrawListener.add(toggledRow, () -> {
+            int scrollY = scroll.getScrollY();
+            int viewportHeight = scroll.getHeight();
+            PathInterpolator easing = new PathInterpolator(.2f, .7f, .24f, 1f);
+            for (int index = 0; index < page.getChildCount(); index++) {
+                View row = page.getChildAt(index);
+                Float oldY = oldPositions.get(row.getTag());
+                if (oldY == null) continue;
+                int newY = row.getTop() - scrollY;
+                int height = row.getHeight();
+                if (oldY == newY || Math.max(oldY, newY) + height <= 0
+                        || Math.min(oldY, newY) >= viewportHeight) continue;
+
+                if (row == toggledRow) {
+                    Drawable originalBackground = row.getBackground();
+                    row.setBackgroundColor(paletteColor(R.attr.paletteScreen));
+                    row.setTranslationZ(dp(2));
+                    row.animate().withEndAction(() -> {
+                        row.setTranslationZ(0);
+                        row.setBackground(originalBackground);
+                    });
+                }
+                row.setTranslationY(oldY - newY);
+                row.animate().translationY(0).setDuration(240).setInterpolator(easing).start();
+            }
+        });
+    }
+
+    private void addDailyTaskHeading(int remaining, boolean selecting) {
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout title = new LinearLayout(this);
-        title.setOrientation(LinearLayout.VERTICAL);
-        title.addView(tasksHeading());
-        TextView count = label("", 16, R.attr.paletteInk, false);
+        header.setMinimumHeight(dp(44));
+        header.addView(tasksHeading());
+        TextView count = label(getString(R.string.tasks_remaining, remaining),
+                12, R.attr.paletteMuted, false);
+        count.setPaddingRelative(dp(5), 0, 0, 0);
         count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        title.addView(count);
-        header.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-
-        LinearLayout selectionActions = new LinearLayout(this);
-        selectionActions.setGravity(Gravity.CENTER_VERTICAL);
-        Button delete = button(R.string.delete,
-                selecting ? view -> confirmTaskDeletion(new HashSet<>(selection.ids())) : null);
-        selectionActions.addView(delete);
-        Button exit = button(R.string.exit_selection_symbol, view -> exitTaskSelection());
-        exit.setContentDescription(getString(R.string.exit_selection));
-        exit.setMinWidth(0);
-        exit.setMinimumWidth(0);
-        selectionActions.addView(exit, dp(48), LinearLayout.LayoutParams.WRAP_CONTENT);
-        selectionActions.setVisibility(selecting ? View.VISIBLE : View.INVISIBLE);
-        header.addView(selectionActions);
+        count.setVisibility(selecting ? View.INVISIBLE : View.VISIBLE);
+        header.addView(count, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
         page.addView(header);
+    }
 
-        count.setVisibility(selecting ? View.VISIBLE : View.INVISIBLE);
-
-        Runnable update = () -> {
-            int size = selecting ? selection.ids().size() : 0;
-            count.setText(getString(R.string.tasks_selected, size));
-            delete.setEnabled(size > 0);
-        };
+    private Runnable addTaskSelectionHeader(TaskSelection selection, int taskCount) {
+        LinearLayout header = dailyHeaderContent();
+        LinearLayout controls = addDailyHeaderControls(header);
+        controls.addView(selectionHeaderButton(R.drawable.ic_selection_close, R.string.exit_selection,
+                view -> exitTaskSelection()));
+        controls.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
+        controls.addView(selectionHeaderButton(R.drawable.ic_selection_options, R.string.selection_options, view -> {
+            PopupMenu menu = new PopupMenu(this, view, Gravity.END);
+            menu.getMenu().add(R.string.select_all).setEnabled(selection.ids().size() < taskCount)
+                    .setOnMenuItemClickListener(item -> {
+                        for (int index = 0; index < page.getChildCount(); index++) {
+                            View row = page.getChildAt(index);
+                            if (row.getId() == R.id.task_row) {
+                                CheckBox check = row.findViewById(R.id.task_check);
+                                check.setChecked(true);
+                            }
+                        }
+                        return true;
+                    });
+            menu.getMenu().add(R.string.delete).setEnabled(!selection.ids().isEmpty())
+                    .setOnMenuItemClickListener(item -> {
+                        confirmTaskDeletion(new HashSet<>(selection.ids()), this::exitTaskSelection);
+                        return true;
+                    });
+            menu.show();
+        }));
+        TextView count = pageHeading("");
+        count.setSingleLine(true);
+        count.setEllipsize(TextUtils.TruncateAt.END);
+        count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        addSpaced(header, count, 0);
+        dailyHeaderArea.addView(header, MATCH_PARENT, WRAP_CONTENT);
+        Runnable update = () -> count.setText(getString(R.string.tasks_selected, selection.ids().size()));
         update.run();
         return update;
     }
 
     private TextView tasksHeading() {
-        TextView title = label(getString(R.string.tasks), 23, R.attr.paletteInk, true);
+        TextView title = label(getString(R.string.tasks), 17, R.attr.paletteInk, true);
         if (Build.VERSION.SDK_INT >= 28) {
             title.setAccessibilityHeading(true);
         }
         return title;
     }
 
-    private void addDailyHeader(LinearLayout screen) {
-        dailyHeader = new LinearLayout(this);
-        dailyHeader.setOrientation(LinearLayout.VERTICAL);
-        dailyHeader.setPadding(dp(20), dp(8), dp(20), 0);
-        screen.addView(dailyHeader);
-
-        LinearLayout navigation = new LinearLayout(this);
-        navigation.setGravity(Gravity.CENTER_VERTICAL);
-        dailyHeader.addView(navigation);
-        navigation.addView(headerButton("☰", R.string.open_menu, view -> drawer.openDrawer(Gravity.LEFT)));
+    private void createDailyHeader() {
+        dailyHeaderArea = new FrameLayout(this);
+        dailyHeader = dailyHeaderContent();
+        LinearLayout navigation = addDailyHeaderControls(dailyHeader);
+        Button menu = headerButton("☰", R.string.open_menu, view -> drawer.open());
+        menu.setTextColor(paletteColor(R.attr.paletteInk));
+        navigation.addView(menu);
+        navigation.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
         navigation.addView(headerButton("‹", R.string.previous_day, view -> stepDay(-1)));
-        dayDate = label("", 16, R.attr.paletteMuted, false);
+        dayDate = label("", 13, R.attr.paletteMuted, false);
+        dayDate.setId(R.id.day_date);
         dayDate.setGravity(Gravity.CENTER);
-        navigation.addView(dayDate, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        dayDate.setMaxLines(2);
+        dayDate.setMinWidth(dp(112));
+        navigation.addView(dayDate, new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
         navigation.addView(headerButton("›", R.string.next_day, view -> stepDay(1)));
 
-        dayTitle = label("", 34, R.attr.paletteInk, true);
-        if (Build.VERSION.SDK_INT >= 28) {
-            dayTitle.setAccessibilityHeading(true);
-        }
-        dailyHeader.addView(dayTitle);
+        dayTitle = pageHeading("");
+        addSpaced(dailyHeader, dayTitle, 0);
+    }
+
+    private LinearLayout dailyHeaderContent() {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(0, 0, 0, dp(20));
+        return header;
+    }
+
+    private LinearLayout addDailyHeaderControls(LinearLayout header) {
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        position.setMargins(-dp(4), dp(12), -dp(4), dp(8));
+        header.addView(controls, position);
+        return controls;
+    }
+
+    private ImageButton selectionHeaderButton(int icon, int description, View.OnClickListener action) {
+        ImageButton button = new ImageButton(this, null, android.R.attr.borderlessButtonStyle);
+        button.setImageResource(icon);
+        button.setImageTintList(ColorStateList.valueOf(paletteColor(R.attr.paletteInk)));
+        button.setPadding(0, 0, 0, 0);
+        button.setScaleType(ImageButton.ScaleType.CENTER);
+        button.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        button.setContentDescription(getString(description));
+        button.setOnClickListener(action);
+        return button;
     }
 
     private Button headerButton(String symbol, int description, View.OnClickListener action) {
@@ -406,7 +475,21 @@ public final class MainActivity extends Activity {
         control.setMinimumWidth(0);
         control.setMinWidth(0);
         control.setPadding(0, 0, 0, 0);
-        control.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+        control.setMinHeight(0);
+        control.setMinimumHeight(0);
+        control.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        return control;
+    }
+
+    private ImageButton backButton(int description, View.OnClickListener action) {
+        ImageButton control = new ImageButton(this, null, android.R.attr.borderlessButtonStyle);
+        control.setImageResource(R.drawable.ic_save_task);
+        control.setImageTintList(ColorStateList.valueOf(paletteColor(R.attr.paletteAccent)));
+        control.setScaleType(ImageButton.ScaleType.CENTER);
+        control.setRotation(-90);
+        control.setContentDescription(getString(description));
+        control.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        control.setOnClickListener(action);
         return control;
     }
 
@@ -423,16 +506,18 @@ public final class MainActivity extends Activity {
         navigation.navigate(delta > 0, () -> selectDay(day));
     }
 
-    private void addDrawer(FrameLayout root, LinearLayout screen) {
-        drawer = new DrawerLayout(this);
-        root.addView(drawer);
-        navigation = new NavigationTransition(screen);
-        drawer.addView(navigation, new DrawerLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
-
+    private void addDrawer() {
         LinearLayout destinations = new LinearLayout(this);
         destinations.setOrientation(LinearLayout.VERTICAL);
-        destinations.setPadding(dp(16), dp(12), dp(16), dp(12));
-        addDestination(destinations, R.string.today,
+        destinations.setPadding(dp(14), dp(14), dp(14), dp(14));
+        LinearLayout drawerHeading = new LinearLayout(this);
+        drawerHeading.setGravity(Gravity.CENTER_VERTICAL);
+        drawerHeading.addView(label(getString(R.string.app_name), 17, R.attr.paletteInk, true),
+                new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+        drawerHeading.addView(headerButton("×", R.string.close_menu,
+                view -> drawer.close()));
+        destinations.addView(drawerHeading);
+        todayDestination = addDestination(destinations, R.string.today,
                 () -> navigation.navigate(true, () -> selectDay(null)));
         addDestination(destinations, R.string.choose_date, this::chooseDate);
         addDestination(destinations, R.string.weekly_entry,
@@ -444,40 +529,64 @@ public final class MainActivity extends Activity {
         ScrollView panel = new ScrollView(this);
         panel.setBackgroundColor(paletteColor(R.attr.paletteSurface));
         panel.addView(destinations);
-        drawer.addView(panel, new DrawerLayout.LayoutParams(
-                dp(280), DrawerLayout.LayoutParams.MATCH_PARENT, Gravity.LEFT));
-        drawer.setDrawerTitle(Gravity.LEFT, getString(R.string.navigation_menu));
-        drawer.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
-            @Override
-            public void onDrawerOpened(View drawerView) {
-                collapseAppearance.run();
-                updateBackCallback();
-            }
-
-            @Override
-            public void onDrawerClosed(View drawerView) {
-                collapseAppearance.run();
-                updateBackCallback();
-            }
-        });
+        if (Build.VERSION.SDK_INT >= 28) {
+            panel.setAccessibilityPaneTitle(getString(R.string.navigation_menu));
+        }
+        navigation = new NavigationTransition(scroll);
+        FrameLayout body = new FrameLayout(this);
+        body.addView(navigation, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+        FrameLayout.LayoutParams addPosition = new FrameLayout.LayoutParams(
+                dp(ADD_BUTTON_SIZE), dp(ADD_BUTTON_SIZE), Gravity.BOTTOM | Gravity.END);
+        addPosition.setMarginEnd(dp(ADD_BUTTON_MARGIN));
+        addPosition.bottomMargin = dp(ADD_BUTTON_MARGIN);
+        body.addView(addTaskButton, addPosition);
+        drawer = new DailyDrawer(body, panel);
         setDailyNavigation(true);
     }
 
     private Runnable addAppearance(LinearLayout destinations) {
         RadioGroup options = new RadioGroup(this);
         options.setOrientation(LinearLayout.VERTICAL);
-        options.setPaddingRelative(dp(12), 0, 0, 0);
-        Button appearance = button(R.string.appearance, view ->
-                setAppearanceExpanded((Button) view, options, options.getVisibility() != View.VISIBLE));
+        options.setPaddingRelative(dp(5), 0, 0, 0);
+        LinearLayout appearance = new LinearLayout(this);
+        appearance.setGravity(Gravity.CENTER_VERTICAL);
+        appearance.setMinimumHeight(dp(42));
+        appearance.setPaddingRelative(dp(11), 0, dp(11), 0);
+        appearance.setBackground(pressBackground(R.attr.paletteSurface, 10));
+        appearance.setOnClickListener(view ->
+                setAppearanceExpanded(view, options, options.getVisibility() != View.VISIBLE));
         appearance.setContentDescription(getString(R.string.appearance_palette,
                 getString(palette.labelResId)));
-        addSpaced(destinations, appearance, 4);
+        appearance.setFocusable(true);
+        appearance.addView(label(getString(R.string.appearance), 14, R.attr.paletteInk, false),
+                new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+        appearance.addView(label(getString(palette.labelResId), 11, R.attr.paletteMuted, false));
+        addSpaced(destinations, appearance, 0);
         destinations.addView(options);
 
         for (Palette choice : Palette.values()) {
             RadioButton option = new RadioButton(this);
             option.setText(choice.labelResId);
-            option.setMinHeight(dp(48));
+            option.setMinHeight(dp(42));
+            option.setButtonDrawable((Drawable) null);
+            option.setPaddingRelative(dp(11), 0, dp(11), 0);
+            option.setTextSize(14);
+            option.setTextColor(paletteColor(choice == palette ? R.attr.paletteAccent : R.attr.paletteInk));
+            option.setBackground(pressBackground(
+                    choice == palette ? R.attr.paletteWash : R.attr.paletteSurface, 10));
+            GradientDrawable swatch = new GradientDrawable();
+            swatch.setShape(GradientDrawable.OVAL);
+            swatch.setColor(Palette.color(new android.view.ContextThemeWrapper(this, choice.themeResId),
+                    R.attr.paletteAccent));
+            swatch.setBounds(0, 0, dp(11), dp(11));
+            option.setCompoundDrawablePadding(dp(10));
+            Drawable check = null;
+            if (choice == palette) {
+                check = getDrawable(R.drawable.ic_palette_check);
+                check.setBounds(0, 0, dp(15), dp(15));
+                check.setTint(paletteColor(R.attr.paletteAccent));
+            }
+            option.setCompoundDrawablesRelative(swatch, null, check, null);
             option.setOnClickListener(view -> selectPalette(choice));
             options.addView(option, LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -487,10 +596,8 @@ public final class MainActivity extends Activity {
         return () -> setAppearanceExpanded(appearance, options, false);
     }
 
-    private void setAppearanceExpanded(Button appearance, RadioGroup options, boolean expanded) {
+    private void setAppearanceExpanded(View appearance, RadioGroup options, boolean expanded) {
         options.setVisibility(expanded ? View.VISIBLE : View.GONE);
-        appearance.setText(getString(R.string.appearance_disclosure, appearance.getContentDescription(),
-                expanded ? "▴" : "▾"));
         if (Build.VERSION.SDK_INT >= 30) {
             appearance.setStateDescription(getString(expanded ? R.string.appearance_expanded
                     : R.string.appearance_collapsed));
@@ -498,7 +605,7 @@ public final class MainActivity extends Activity {
     }
 
     private void selectPalette(Palette choice) {
-        drawer.closeDrawer(Gravity.LEFT, false);
+        drawer.close();
         if (palette != choice) {
             palette = choice;
             dailyViewBeforePaletteChange = new DailyViewState(
@@ -507,15 +614,168 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void addDestination(LinearLayout panel, int title, Runnable action) {
-        addSpaced(panel, button(title, view -> {
-            drawer.closeDrawer(Gravity.LEFT, false);
+    private Button addDestination(LinearLayout panel, int title, Runnable action) {
+        Button destination = button(title, view -> {
+            drawer.close();
             action.run();
-        }), 4);
+        });
+        destination.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        destination.setMinHeight(dp(49));
+        destination.setTextColor(paletteColor(R.attr.paletteInk));
+        destination.setBackground(pressBackground(R.attr.paletteSurface, 10));
+        addSpaced(panel, destination, 0);
+        return destination;
     }
 
     private LocalDate currentDay(LocalDate today) {
         return selectedDay == null ? today : selectedDay;
+    }
+
+    private final class DailyDrawer extends FrameLayout {
+        private static final int SLIDE_DURATION = 180;
+        private final View body;
+        private final View panel;
+        private final View scrim;
+        private boolean enabled = true;
+        private boolean closing;
+        private float downX;
+        private float downY;
+        private boolean tracking;
+        private boolean consumingSwipe;
+
+        DailyDrawer(View body, View panel) {
+            super(MainActivity.this);
+            this.body = body;
+            this.panel = panel;
+            addView(body, new LayoutParams(MATCH_PARENT, MATCH_PARENT));
+            scrim = new View(MainActivity.this);
+            scrim.setBackgroundColor(0x61000000);
+            scrim.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            scrim.setOnClickListener(view -> close());
+            scrim.setVisibility(GONE);
+            addView(scrim, new LayoutParams(MATCH_PARENT, MATCH_PARENT));
+            panel.setVisibility(GONE);
+            panel.setClickable(true);
+            panel.setElevation(dp(8));
+            addView(panel, new LayoutParams(dp(270), MATCH_PARENT, Gravity.LEFT));
+        }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            int available = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+            panel.getLayoutParams().width = Math.min(dp(270), Math.round(.79f * available));
+            super.onMeasure(widthSpec, heightSpec);
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            super.onLayout(changed, left, top, right, bottom);
+            updateGestureExclusion();
+        }
+
+        void setEnabledForDailyView(boolean enabled) {
+            this.enabled = enabled;
+            if (!enabled) {
+                tracking = false;
+                close();
+            }
+            updateGestureExclusion();
+        }
+
+        private void updateGestureExclusion() {
+            if (Build.VERSION.SDK_INT < 29) return;
+            int left = getPaddingLeft();
+            int top = getPaddingTop();
+            int right = Math.min(getWidth() - getPaddingRight(), left + dp(34));
+            int bottom = Math.min(getHeight() - getPaddingBottom(), top + dp(200));
+            // The upper edge strip starts below the status bar and leaves room for system Back.
+            setSystemGestureExclusionRects(enabled && left < right && top < bottom
+                    ? Collections.singletonList(new Rect(left, top, right, bottom))
+                    : Collections.emptyList());
+        }
+
+        boolean isOpen() {
+            return panel.getVisibility() == VISIBLE;
+        }
+
+        void open() {
+            if (!enabled || isOpen()) return;
+            collapseAppearance.run();
+            scrim.setVisibility(VISIBLE);
+            panel.setVisibility(VISIBLE);
+            body.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                panel.setTranslationX(-panel.getLayoutParams().width);
+                panel.animate().translationX(0).setDuration(SLIDE_DURATION)
+                        .setInterpolator(new PathInterpolator(0f, 0f, .58f, 1f)).start();
+                scrim.setAlpha(0);
+                scrim.animate().alpha(1).setDuration(SLIDE_DURATION).start();
+            }
+            updateBackCallback();
+        }
+
+        void close() {
+            if (!isOpen() || closing) return;
+            closing = true;
+            tracking = false;
+            panel.animate().cancel();
+            scrim.animate().cancel();
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                panel.animate().translationX(-panel.getWidth()).setDuration(SLIDE_DURATION)
+                        .setInterpolator(new PathInterpolator(.42f, 0f, 1f, 1f))
+                        .withEndAction(this::finishClosing).start();
+                scrim.animate().alpha(0).setDuration(SLIDE_DURATION).start();
+            } else {
+                finishClosing();
+            }
+        }
+
+        private void finishClosing() {
+            panel.setTranslationX(0);
+            panel.setVisibility(GONE);
+            scrim.animate().cancel();
+            scrim.setVisibility(GONE);
+            scrim.setAlpha(1);
+            closing = false;
+            body.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+            collapseAppearance.run();
+            updateBackCallback();
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent event) {
+            if (closing) return true;
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                consumingSwipe = false;
+                downX = event.getX();
+                downY = event.getY();
+                tracking = enabled;
+            } else if (consumingSwipe) {
+                return true;
+            } else if (tracking && (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP)) {
+                float dx = event.getX() - downX;
+                float dy = Math.abs(event.getY() - downY);
+                float travel = isOpen() ? -dx : dx;
+                if (travel >= dp(38) && travel >= 1.4f * dy) {
+                    tracking = false;
+                    consumingSwipe = true;
+                    MotionEvent cancel = MotionEvent.obtain(event);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                    if (dx > 0) open();
+                    else close();
+                    return true;
+                }
+                if (action == MotionEvent.ACTION_UP || (dy >= dp(24) && dy > Math.abs(dx))) {
+                    tracking = false;
+                }
+            } else if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
+                tracking = false;
+            }
+            return super.dispatchTouchEvent(event) || tracking;
+        }
     }
 
     private void setDailyNavigation(boolean enabled) {
@@ -523,15 +783,7 @@ public final class MainActivity extends Activity {
             taskSelection = null;
             addTaskButton.setVisibility(View.GONE);
         }
-        dailyHeader.setVisibility(enabled ? View.VISIBLE : View.GONE);
-        drawer.setDrawerLockMode(enabled ? DrawerLayout.LOCK_MODE_UNLOCKED
-                : DrawerLayout.LOCK_MODE_LOCKED_CLOSED, Gravity.LEFT);
-        if (Build.VERSION.SDK_INT >= 29) {
-            // Reserve only the upper left edge for the drawer when system gesture navigation is on.
-            drawer.setSystemGestureExclusionRects(enabled
-                    ? Collections.singletonList(new Rect(0, 0, dp(24), dp(96)))
-                    : Collections.emptyList());
-        }
+        drawer.setEnabledForDailyView(enabled);
         updateBackCallback();
     }
 
@@ -540,15 +792,31 @@ public final class MainActivity extends Activity {
         backupOpen = true;
         setDailyNavigation(false);
         page.removeAllViews();
-        page.addView(headerButton("←", R.string.back, view -> closeBackup()));
-        TextView heading = label(getString(R.string.backup), 26, R.attr.paletteInk, true);
-        if (Build.VERSION.SDK_INT >= 28) {
-            heading.setAccessibilityHeading(true);
-        }
-        addSpaced(page, heading, 6);
-        addSpaced(page, button(R.string.export_backup, view -> chooseBackupFile(EXPORT_BACKUP)), 12);
-        addSpaced(page, button(R.string.restore_backup, view -> chooseBackupFile(RESTORE_BACKUP)), 6);
+        page.setPadding(dp(21), 0, dp(21), dp(22));
+        addSecondaryHeader(R.string.backup, view -> closeBackup());
+        LinearLayout actions = new LinearLayout(this);
+        actions.addView(button(R.string.export_backup, view -> chooseBackupFile(EXPORT_BACKUP)));
+        actions.addView(button(R.string.restore_backup, view -> chooseBackupFile(RESTORE_BACKUP)));
+        addSpaced(page, label(getString(R.string.local_backup), 17, R.attr.paletteInk, true), 0);
+        addSpaced(page, actions, 0);
         scroll.scrollTo(0, 0);
+    }
+
+    private void addSecondaryHeader(int title, View.OnClickListener back) {
+        LinearLayout.LayoutParams backPosition = new LinearLayout.LayoutParams(dp(44), dp(44));
+        backPosition.setMargins(-dp(4), dp(12), 0, dp(8));
+        page.addView(backButton(R.string.back, back), backPosition);
+        TextView heading = pageHeading(getString(title));
+        LinearLayout.LayoutParams headingPosition = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        headingPosition.bottomMargin = dp(20);
+        page.addView(heading, headingPosition);
+    }
+
+    private TextView pageHeading(String title) {
+        TextView heading = label(title, 33, R.attr.paletteInk, true);
+        heading.setLetterSpacing(-.055f);
+        if (Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
+        return heading;
     }
 
     private void closeBackup() {
@@ -649,14 +917,14 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void addTasks(LinearLayout container, LocalDate day, LocalDate today,
-                          Function<TodoStore.Task, LinearLayout> rowForTask) {
-        List<TodoStore.Task> records = store.forDay(day, today);
+    private void addTasks(LinearLayout container, List<TodoStore.Task> records, LocalDate day,
+                          boolean daily, boolean canToggle, Runnable updateSelectionHeader) {
         if (records.isEmpty()) {
-            addSpaced(container, label(getString(R.string.no_tasks), 16, R.attr.paletteMuted, false), 12);
+            addSpaced(container, label(getString(R.string.no_tasks), 14, R.attr.paletteMuted, false), 4);
         }
-        for (TodoStore.Task task : records) {
-            addSpaced(container, rowForTask.apply(task), 12);
+        for (int index = 0; index < records.size(); index++) {
+            if (index > 0) addDivider(container);
+            container.addView(taskRow(records.get(index), day, daily, canToggle, updateSelectionHeader));
         }
     }
 
@@ -669,7 +937,7 @@ public final class MainActivity extends Activity {
         background.setCornerRadius(dp(14));
         card.setBackground(new RippleDrawable(ColorStateList.valueOf(paletteColor(R.attr.paletteWash)),
                 background, null));
-        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.setPadding(dp(14), dp(12), dp(14), dp(13));
         card.setTag(day);
         card.setFocusable(true);
         if (Build.VERSION.SDK_INT >= 28) {
@@ -682,7 +950,8 @@ public final class MainActivity extends Activity {
                 : label(body, 14, R.attr.paletteInk, false);
         preview.setMaxLines(2);
         preview.setEllipsize(TextUtils.TruncateAt.END);
-        addSpaced(card, preview, 4);
+        preview.setLineSpacing(dp(5), 1f);
+        addSpaced(card, preview, 6);
         addSpaced(page, card, 17);
     }
 
@@ -690,6 +959,7 @@ public final class MainActivity extends Activity {
         private final LocalDate day;
         private Dialog dialog;
         private EditText entry;
+        private EditorTransition transition;
         private boolean returning;
 
         DailyEntryEditor(LocalDate day) {
@@ -699,23 +969,34 @@ public final class MainActivity extends Activity {
         void show(String body, View card) {
             LinearLayout editor = new LinearLayout(MainActivity.this);
             editor.setOrientation(LinearLayout.VERTICAL);
-            editor.setBackgroundColor(paletteColor(R.attr.paletteScreen));
-            editor.addView(editorHeader(R.string.daily_entry, view -> saveAndReturn(editor)));
+            editor.addView(editorHeader(R.string.daily_entry, view -> saveAndReturn(), null));
 
             LinearLayout contents = new LinearLayout(MainActivity.this);
             contents.setOrientation(LinearLayout.VERTICAL);
-            contents.setPaddingRelative(dp(20), dp(8), dp(20), dp(20));
+            contents.setPaddingRelative(dp(21), 0, dp(21), dp(22));
             contents.addView(label(format(day, FormatStyle.FULL), 14, R.attr.paletteMuted, false));
             entry = entryEditor(R.string.daily_entry_hint, body, 1, Integer.MAX_VALUE);
-            LinearLayout.LayoutParams entryPosition = new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1);
-            entryPosition.topMargin = dp(8);
+            LinearLayout.LayoutParams entryPosition = new LinearLayout.LayoutParams(
+                    MATCH_PARENT, Math.max(dp(210), navigation.getHeight() / 2));
+            entryPosition.topMargin = dp(6);
             contents.addView(entry, entryPosition);
-            editor.addView(contents, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
+            ScrollView editorScroll = new ScrollView(MainActivity.this);
+            editorScroll.addView(contents);
+            editor.addView(editorScroll, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
 
             dialog = new Dialog(MainActivity.this, palette.themeResId) {
                 @Override
                 public void cancel() {
-                    saveAndReturn(editor);
+                    saveAndReturn();
+                }
+
+                @Override
+                public boolean onKeyUp(int keyCode, KeyEvent event) {
+                    if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
+                        cancel();
+                        return true;
+                    }
+                    return super.onKeyUp(keyCode, event);
                 }
 
                 @Override
@@ -740,19 +1021,12 @@ public final class MainActivity extends Activity {
                     }
                 }
             });
-            dialog.setContentView(editor);
-            Window window = dialog.getWindow();
-            applyWindowInsets(window, editor);
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            window.setLayout(MATCH_PARENT, MATCH_PARENT);
-            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            window.setWindowAnimations(0);
-            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
-                    | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-            entry.requestFocus();
+            transition = installEditor(dialog, editor);
+            editor.setFocusableInTouchMode(true);
+            editor.requestFocus();
             dialog.show();
-            if (card != null && ValueAnimator.areAnimatorsEnabled()) {
-                OneShotPreDrawListener.add(editor, () -> animateEditor(editor, card, true, dialog, 0f));
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                OneShotPreDrawListener.add(transition, () -> transition.play(card, true, true, null));
             }
         }
 
@@ -763,7 +1037,7 @@ public final class MainActivity extends Activity {
             return draft;
         }
 
-        private void saveAndReturn(View editor) {
+        private void saveAndReturn() {
             if (returning) {
                 return;
             }
@@ -776,72 +1050,60 @@ public final class MainActivity extends Activity {
             if (!day.equals(currentDay(LocalDate.now()))) {
                 selectedDay = day;
             }
-            showDay();
-            boolean animate = ValueAnimator.areAnimatorsEnabled();
-            OneShotPreDrawListener.add(page, () -> {
-                View card = page.findViewWithTag(day);
-                if (card != null) {
-                    card.requestRectangleOnScreen(new Rect(0, 0, card.getWidth(), card.getHeight()), true);
-                }
-                if (animate) {
-                    animateEditor(editor, card, false, dialog, 0f);
-                }
-            });
-            if (!animate) {
-                dialog.dismiss();
-            }
+            returnFromEditor(transition, dialog, day, true);
         }
     }
 
-    private LinearLayout editorHeader(int title, View.OnClickListener saveAction) {
+    private LinearLayout editorHeader(int title, View.OnClickListener saveAction, View options) {
         LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPaddingRelative(dp(8), dp(8), dp(20), 0);
-        header.addView(headerButton("←", R.string.save_and_return, saveAction));
-        TextView heading = label(getString(title), 25, R.attr.paletteInk, true);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPaddingRelative(dp(17), dp(12), dp(17), dp(20));
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        controls.addView(backButton(R.string.save_and_return, saveAction));
+        if (options != null) {
+            controls.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
+            controls.addView(options);
+        }
+        header.addView(controls, MATCH_PARENT, WRAP_CONTENT);
+        TextView heading = label(getString(title), 26, R.attr.paletteInk, true);
         if (Build.VERSION.SDK_INT >= 28) {
             heading.setAccessibilityHeading(true);
         }
-        LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1);
-        position.setMarginStart(dp(8));
+        LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        position.setMarginStart(dp(4));
+        position.topMargin = dp(8);
         header.addView(heading, position);
         return header;
     }
 
-    private void animateEditor(View form, View anchor, boolean opening, Dialog dialog,
-                               float anchorOpacity) {
-        form.animate().cancel();
-        Rect visible = new Rect();
-        boolean anchored = anchor != null && anchor.isShown() && anchor.getLocalVisibleRect(visible);
-        float scaleX = 0.96f;
-        float scaleY = 0.96f;
-        float x = 0f;
-        float y = 0f;
-        if (anchored) {
-            int[] position = new int[2];
-            anchor.getLocationOnScreen(position);
-            visible.offset(position[0], position[1]);
-            // Use the layout position even if the opening animation is still in progress.
-            View parent = (View) form.getParent();
-            parent.getLocationOnScreen(position);
-            x = visible.exactCenterX() - position[0] - form.getLeft() - form.getWidth() / 2f;
-            y = visible.exactCenterY() - position[1] - form.getTop() - form.getHeight() / 2f;
-            scaleX = (float) visible.width() / form.getWidth();
-            scaleY = (float) visible.height() / form.getHeight();
+    private EditorTransition installEditor(Dialog dialog, View content) {
+        FrameLayout root = new FrameLayout(this);
+        EditorTransition transition = new EditorTransition(navigation, content);
+        root.addView(transition, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+        dialog.setContentView(root);
+        Window window = dialog.getWindow();
+        applyWindowInsets(window, root);
+        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        window.setLayout(MATCH_PARENT, MATCH_PARENT);
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        window.setWindowAnimations(0);
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        return transition;
+    }
+
+    private void returnFromEditor(EditorTransition transition, Dialog dialog, Object tag, boolean journal) {
+        int scrollPosition = scroll.getScrollY();
+        showDay();
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            dialog.dismiss();
+            return;
         }
-        float alpha = anchored ? anchorOpacity : 0f;
-        ViewPropertyAnimator motion = form.animate().setDuration(anchored ? 240 : 140);
-        if (opening) {
-            form.setTranslationX(x);
-            form.setTranslationY(y);
-            form.setScaleX(scaleX);
-            form.setScaleY(scaleY);
-            form.setAlpha(alpha);
-            motion.translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f).start();
-        } else {
-            motion.translationX(x).translationY(y).scaleX(scaleX).scaleY(scaleY).alpha(alpha)
-                    .withEndAction(dialog::dismiss).start();
-        }
+        OneShotPreDrawListener.add(page, () -> {
+            scroll.scrollTo(0, scrollPosition);
+            transition.play(page.findViewWithTag(tag), journal, false, dialog::dismiss);
+        });
     }
 
     private void showWeeklyEntry() {
@@ -853,16 +1115,18 @@ public final class MainActivity extends Activity {
         weekStart = monday;
         reviewDay = initialReviewDay;
         setDailyNavigation(false);
-        weeklyHeaderScroll.setVisibility(View.VISIBLE);
-        weeklyHeaderScroll.scrollTo(0, 0);
-        weeklyHeader.addView(headerButton("←", R.string.back, view -> closeWeeklyEntry()));
-        TextView heading = label(getString(R.string.weekly_entry), 26, R.attr.paletteInk, true);
-        if (Build.VERSION.SDK_INT >= 28) {
-            heading.setAccessibilityHeading(true);
-        }
-        addSpaced(weeklyHeader, heading, 6);
-        weeklyHeader.addView(label(getString(R.string.week_range, format(monday),
-                format(monday.plusDays(6))), 16, R.attr.paletteMuted, false));
+        page.removeAllViews();
+        page.setPadding(dp(21), 0, dp(21), dp(22));
+        addSecondaryHeader(R.string.weekly_entry, view -> closeWeeklyEntry());
+        addSpaced(page, label(getString(R.string.week_range, format(monday),
+                format(monday.plusDays(6))), 12, R.attr.paletteMuted, false), 0);
+        LinearLayout notebook = panel(R.attr.paletteNote);
+        LinearLayout noteHeading = new LinearLayout(this);
+        noteHeading.setGravity(Gravity.CENTER_VERTICAL);
+        TextView noteLabel = label(getString(R.string.weekly_note), 15, R.attr.paletteInk, true);
+        noteHeading.addView(noteLabel, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+        noteHeading.addView(label(getString(R.string.autosaved), 11, R.attr.paletteMuted, false));
+        notebook.addView(noteHeading);
         EditText entry = entryEditor(R.string.weekly_entry_hint, store.weeklyEntry(monday), 3, 4);
         entry.addTextChangedListener(new TextWatcher() {
             @Override
@@ -876,18 +1140,31 @@ public final class MainActivity extends Activity {
                 store.saveWeeklyEntry(monday, text.toString());
             }
         });
-        addSpaced(weeklyHeader, entry, 6);
+        entry.setId(View.generateViewId());
+        noteLabel.setLabelFor(entry.getId());
+        LinearLayout.LayoutParams notePosition = new LinearLayout.LayoutParams(MATCH_PARENT, dp(110));
+        notePosition.topMargin = dp(6);
+        notePosition.bottomMargin = dp(10);
+        notebook.addView(entry, notePosition);
+        addSpaced(page, notebook, 8);
+        addSpaced(page, label(getString(R.string.daily_review), 17, R.attr.paletteInk, true), 14);
+        weekStrip = new LinearLayout(this);
+        weekStrip.setPadding(dp(4), dp(4), dp(4), dp(4));
+        weekStrip.setBackground(rounded(R.attr.paletteNote, 12));
+        addSpaced(page, weekStrip, 9);
         addWeekDates();
+        weekReview = new LinearLayout(this);
+        weekReview.setOrientation(LinearLayout.VERTICAL);
+        addSpaced(page, weekReview, 13);
         showWeekReview();
         scroll.scrollTo(0, 0);
     }
 
     private void addWeekDates() {
-        weekStrip.setVisibility(View.VISIBLE);
         Locale locale = getResources().getConfiguration().getLocales().get(0);
         int[][] states = {{android.R.attr.state_selected}, {}};
         ColorStateList fills = new ColorStateList(states,
-                new int[]{paletteColor(R.attr.paletteAccent), paletteColor(R.attr.paletteSurface)});
+                new int[]{paletteColor(R.attr.paletteAccent), paletteColor(R.attr.paletteNote)});
         ColorStateList text = new ColorStateList(states,
                 new int[]{paletteColor(R.attr.paletteOnAccent), paletteColor(R.attr.paletteInk)});
         ColorStateList ripple = ColorStateList.valueOf(
@@ -895,8 +1172,9 @@ public final class MainActivity extends Activity {
         for (int offset = 0; offset < 7; offset++) {
             LocalDate day = weekStart.plusDays(offset);
             Button date = new Button(this, null, android.R.attr.borderlessButtonStyle);
+            TextStyle weekdayStyle = "zh".equals(locale.getLanguage()) ? TextStyle.NARROW : TextStyle.SHORT;
             date.setText(String.format(locale, "%s\n%d",
-                    day.getDayOfWeek().getDisplayName(TextStyle.SHORT, locale), day.getDayOfMonth()));
+                    day.getDayOfWeek().getDisplayName(weekdayStyle, locale), day.getDayOfMonth()));
             date.setContentDescription(format(day, FormatStyle.FULL));
             date.setAllCaps(false);
             date.setTextSize(12);
@@ -924,29 +1202,27 @@ public final class MainActivity extends Activity {
                 date.setSelected(true);
                 reviewDay = day;
                 showWeekReview();
-                scroll.scrollTo(0, 0);
             });
         }
     }
 
     private void showWeekReview() {
-        page.removeAllViews();
+        weekReview.removeAllViews();
         LocalDate day = reviewDay;
-        page.addView(label(format(day, FormatStyle.FULL), 18, R.attr.paletteInk, true));
-        addSpaced(page, label(getString(R.string.daily_entry), 16, R.attr.paletteInk, true), 12);
+        weekReview.addView(label(formatDayHeading(day), 15, R.attr.paletteInk, true));
+        addSpaced(weekReview, label(getString(R.string.daily_entry), 13, R.attr.paletteInk, true), 8);
         String body = store.dailyEntry(day);
-        addSpaced(page, body.isEmpty()
-                ? label(getString(R.string.no_daily_entry), 16, R.attr.paletteMuted, false)
-                : label(body, 16, R.attr.paletteInk, false), 4);
-        addSpaced(page, label(getString(R.string.tasks), 16, R.attr.paletteInk, true), 12);
-        addTasks(page, day, LocalDate.now(), task -> taskRow(task, day, null));
+        addSpaced(weekReview, body.isEmpty()
+                ? label(getString(R.string.no_review_daily_entry), 14, R.attr.paletteMuted, false)
+                : label(body, 14, R.attr.paletteInk, false), 2);
+        addSpaced(weekReview, label(getString(R.string.tasks), 13, R.attr.paletteInk, true), 7);
+        addTasks(weekReview, store.forDay(day, LocalDate.now()), day, false, false, null);
     }
 
     @Override
     public void onBackPressed() {
-        if (drawer.isDrawerVisible(Gravity.LEFT)) {
-            collapseAppearance.run();
-            drawer.closeDrawer(Gravity.LEFT);
+        if (drawer.isOpen()) {
+            drawer.close();
         } else if (weekStart != null) {
             closeWeeklyEntry();
         } else if (backupOpen) {
@@ -960,15 +1236,11 @@ public final class MainActivity extends Activity {
 
     private void closeWeeklyEntry() {
         getSystemService(InputMethodManager.class)
-                .hideSoftInputFromWindow(weeklyHeader.getWindowToken(), 0);
+                .hideSoftInputFromWindow(page.getWindowToken(), 0);
         navigation.navigate(false, () -> {
             weekStart = null;
             reviewDay = null;
             selectedReviewDate = null;
-            weekStrip.removeAllViews();
-            weekStrip.setVisibility(View.GONE);
-            weeklyHeader.removeAllViews();
-            weeklyHeaderScroll.setVisibility(View.GONE);
             returnToDay();
         });
     }
@@ -983,7 +1255,7 @@ public final class MainActivity extends Activity {
             return;
         }
         if (weekStart == null && !backupOpen && taskSelection == null
-                && !drawer.isDrawerOpen(Gravity.LEFT)) {
+                && !drawer.isOpen()) {
             unregisterBackCallback();
         } else if (backCallback == null) {
             backCallback = this::onBackPressed;
@@ -1002,6 +1274,13 @@ public final class MainActivity extends Activity {
     private EditText entryEditor(int hint, String body, int minLines, int maxLines) {
         EditText entry = new EditText(this);
         entry.setHint(hint);
+        entry.setTextColor(paletteColor(R.attr.paletteInk));
+        entry.setHintTextColor(paletteColor(R.attr.paletteMuted));
+        entry.setTextSize(16);
+        GradientDrawable field = rounded(R.attr.paletteScreen, 9);
+        field.setStroke(dp(1), paletteColor(R.attr.paletteLine));
+        entry.setBackground(field);
+        entry.setPadding(dp(9), dp(8), dp(9), dp(8));
         entry.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         entry.setGravity(Gravity.TOP | Gravity.START);
@@ -1012,67 +1291,71 @@ public final class MainActivity extends Activity {
         return entry;
     }
 
-    private LinearLayout taskRow(TodoStore.Task task, LocalDate day, View control) {
-        LinearLayout row = control == null ? new LinearLayout(this) : new InteractiveTaskRow();
-        row.setId(R.id.task_row);
-        row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(dp(16), dp(14), dp(16), dp(12));
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(paletteColor(R.attr.paletteSurface));
-        background.setCornerRadius(dp(16));
-        row.setBackground(background);
-
-        LinearLayout heading = new LinearLayout(this);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        heading.addView(label(task.title(), 18, R.attr.paletteInk, true),
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        if (control != null) {
-            heading.addView(control, dp(48), dp(48));
-        }
-        row.addView(heading);
-        boolean completed = task.isCompleteAsOf(day);
-        TodoStore.TaskStatus status = task.statusOn(day);
-        int statusText = switch (status) {
-            case INCOMPLETE -> R.string.incomplete;
-            case OVERDUE -> R.string.overdue;
-            case COMPLETED -> R.string.completed;
-            case COMPLETED_LATE -> R.string.completed_late;
-        };
-        addSpaced(row, label(getString(statusText), 15,
-                status == TodoStore.TaskStatus.INCOMPLETE ? R.attr.paletteMuted : R.attr.paletteAccent, true), 4);
-        addSpaced(row, label(getString(R.string.start_date, format(task.startDate())),
-                14, R.attr.paletteMuted, false), 8);
-        if (task.dueDate() != null) {
-            boolean dueOnSelectedDay = day.equals(task.dueDate());
-            row.addView(label(getString(R.string.due_date, format(task.dueDate())),
-                    14, dueOnSelectedDay ? R.attr.paletteAccent : R.attr.paletteMuted, dueOnSelectedDay));
-            if (!completed && dueOnSelectedDay) {
-                row.addView(label(getString(R.string.due_today), 14, R.attr.paletteAccent, true));
-            }
-        }
-        if (completed) {
-            row.addView(label(getString(R.string.completion_date, format(task.completionDate())),
-                    14, R.attr.paletteMuted, false));
-        }
-        return row;
-    }
-
-    private LinearLayout dailyTaskRow(TodoStore.Task task, LocalDate day, boolean isToday,
-                                       Runnable updateSelectionHeader) {
-        TaskSelection selection = taskSelection;
+    private LinearLayout taskRow(TodoStore.Task task, LocalDate day, boolean daily,
+                                 boolean canToggle, Runnable updateSelectionHeader) {
+        TaskSelection selection = daily ? taskSelection : null;
         boolean complete = task.isCompleteAsOf(day);
-        boolean canToggle = isToday || complete;
+        LinearLayout row = daily ? new InteractiveTaskRow() : new LinearLayout(this);
+        if (daily) {
+            row.setTag(task.id());
+        }
+        row.setId(R.id.task_row);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(45));
+
         CheckBox check = new CheckBox(this);
         check.setId(R.id.task_check);
+        check.setPadding(0, 0, 0, 0);
+        check.setButtonDrawable((Drawable) null);
+        Drawable checkedIcon = getDrawable(R.drawable.ic_task_checked);
+        checkedIcon.setTint(paletteColor(R.attr.paletteAccent));
+        Drawable uncheckedIcon = getDrawable(R.drawable.ic_task_unchecked);
+        uncheckedIcon.setTint(paletteColor(R.attr.paletteMuted));
+        StateListDrawable checkbox = new StateListDrawable();
+        checkbox.addState(new int[]{android.R.attr.state_checked}, checkedIcon);
+        checkbox.addState(new int[0], uncheckedIcon);
+        check.setForeground(checkbox);
+        check.setForegroundGravity(Gravity.CENTER);
         check.setChecked(selection == null ? complete : selection.ids().contains(task.id()));
-        check.setEnabled(selection != null || canToggle);
+        check.setEnabled(canToggle || selection != null);
         int checkLabel = selection != null ? R.string.select_task
-                : canToggle ? (complete ? R.string.undo_completion : R.string.mark_complete)
-                : R.string.incomplete;
+                : complete ? R.string.completed : R.string.incomplete;
+        if (canToggle && selection == null) {
+            checkLabel = complete ? R.string.undo_completion : R.string.mark_complete;
+        }
         check.setContentDescription(getString(R.string.task_control_label,
                 task.title(), getString(checkLabel)));
-        LinearLayout row = taskRow(task, day, check);
-        row.setTag(task.id());
+        row.addView(check, dp(daily ? 44 : 28), dp(45));
+
+        TextView title = label(task.title(), 14, complete ? R.attr.paletteMuted : R.attr.paletteInk, false);
+        title.setPaddingRelative(dp(4), dp(6), 0, dp(6));
+        if (complete) title.setPaintFlags(title.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+        row.addView(title, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+
+        TodoStore.TaskStatus status = task.statusOn(day);
+        int statusText = switch (status) {
+            case COMPLETED -> R.string.completed;
+            case COMPLETED_LATE -> R.string.completed_late;
+            case OVERDUE -> R.string.overdue;
+            case INCOMPLETE -> day.equals(task.dueDate()) ? R.string.due_today : 0;
+        };
+        if (statusText != 0) {
+            int color = status == TodoStore.TaskStatus.OVERDUE || status == TodoStore.TaskStatus.COMPLETED_LATE
+                    ? R.attr.paletteError : R.attr.paletteMuted;
+            TextView badge = label(getString(statusText), 11, color, false);
+            badge.setPaddingRelative(dp(8), 0, dp(daily ? 0 : 4), 0);
+            badge.setMaxWidth(dp(88));
+            row.addView(badge);
+        }
+        if (task.pinned()) {
+            ImageView pin = new ImageView(this);
+            pin.setImageResource(R.drawable.ic_task_pin);
+            pin.setImageTintList(ColorStateList.valueOf(paletteColor(R.attr.paletteAccent)));
+            pin.setContentDescription(getString(R.string.task_pinned));
+            LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(dp(16), dp(16));
+            position.setMarginStart(dp(8));
+            row.addView(pin, position);
+        }
 
         if (selection != null) {
             updateTaskHighlight(row, check.isChecked());
@@ -1086,7 +1369,7 @@ public final class MainActivity extends Activity {
                 updateSelectionHeader.run();
             });
             row.setOnClickListener(view -> check.toggle());
-        } else {
+        } else if (daily) {
             row.setOnClickListener(view -> new TaskForm().edit(task, row));
             View.OnLongClickListener select = view -> {
                 taskSelection = new TaskSelection(day, new HashSet<>(Collections.singleton(task.id())));
@@ -1102,7 +1385,7 @@ public final class MainActivity extends Activity {
                     } else {
                         store.undoCompletion(task.id());
                     }
-                    showDay();
+                    showDayAfterTaskToggle(task.id());
                 });
             }
         }
@@ -1132,8 +1415,7 @@ public final class MainActivity extends Activity {
     }
 
     private void updateTaskHighlight(LinearLayout row, boolean selected) {
-        GradientDrawable background = (GradientDrawable) row.getBackground();
-        background.setStroke(selected ? dp(2) : 0, paletteColor(R.attr.paletteAccent));
+        row.setBackground(selected ? rounded(R.attr.paletteWash, 8) : null);
     }
 
     private record TaskSelection(LocalDate day, Set<Long> ids) {}
@@ -1142,25 +1424,45 @@ public final class MainActivity extends Activity {
 
     private void exitTaskSelection() {
         taskSelection = null;
-        showDay();
+        navigation.crossfade(this::showDay);
     }
 
-    private void confirmTaskDeletion(Set<Long> ids) {
-        taskDeletionDialog = new AlertDialog.Builder(this)
-                .setTitle(getResources().getQuantityString(R.plurals.delete_tasks, ids.size(), ids.size()))
-                .setMessage(getResources().getQuantityString(R.plurals.delete_tasks_message, ids.size()))
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.delete, (dialog, which) -> {
+    private void confirmTaskDeletion(Set<Long> ids, Runnable onDeleted) {
+        Dialog confirmation = new Dialog(this);
+        taskDeletionDialog = confirmation;
+        confirmation.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setPadding(dp(17), dp(17), dp(17), dp(17));
+        sheet.addView(label(getResources().getQuantityString(R.plurals.delete_tasks, ids.size(), ids.size()),
+                17, R.attr.paletteInk, true));
+        addSpaced(sheet, label(getResources().getQuantityString(R.plurals.delete_tasks_message, ids.size()),
+                12, R.attr.paletteMuted, false), 8);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.END);
+        Button cancel = button(android.R.string.cancel, view -> confirmation.dismiss());
+        cancel.setTextColor(paletteColor(R.attr.paletteInk));
+        actions.addView(cancel);
+        Button delete = button(R.string.confirm_delete, view -> {
                     try {
                         store.deleteTasks(ids);
-                        exitTaskSelection();
+                        confirmation.dismiss();
+                        onDeleted.run();
                     } catch (SQLiteException failure) {
                         Toast.makeText(this, R.string.task_delete_failed, Toast.LENGTH_LONG).show();
                     }
-                })
-                .create();
-        taskDeletionDialog.setOnDismissListener(dialog -> taskDeletionDialog = null);
-        taskDeletionDialog.show();
+                });
+        delete.setTextColor(paletteColor(R.attr.paletteError));
+        actions.addView(delete);
+        addSpaced(sheet, actions, 8);
+        confirmation.setContentView(sheet);
+        confirmation.getWindow().getDecorView();
+        Palette.placeSheet(confirmation);
+        confirmation.getWindow().setWindowAnimations(0);
+        confirmation.setCanceledOnTouchOutside(true);
+        confirmation.setOnDismissListener(dialog -> taskDeletionDialog = null);
+        confirmation.show();
+        cancel.requestFocus();
     }
 
     private void chooseDate() {
@@ -1193,21 +1495,29 @@ public final class MainActivity extends Activity {
     private final class TaskForm {
         private Long taskId;
         private String originalTitle;
+        private boolean pinned;
         private LocalDate chosenStartDate;
         private LocalDate dueDate;
         private LocalDate completionDate;
         private int activePicker;
         private Dialog dialog;
         private EditText title;
-        private Button start;
-        private Button due;
-        private Button completion;
+        private TaskDateField start;
+        private TaskDateField due;
+        private TaskDateField completion;
         private TextView error;
+        private EditorTransition transition;
+        private ScrollView captureContents;
+        private ScrollView captureCalendar;
+        private boolean captureCalendarClosing;
+        private View captureOutside;
+        private FrameLayout captureSheet;
         private boolean returning;
 
         void edit(TodoStore.Task task, View row) {
             taskId = task.id();
             originalTitle = task.title();
+            pinned = task.savedPin();
             chosenStartDate = task.startDate();
             dueDate = task.dueDate();
             completionDate = task.completionDate();
@@ -1222,6 +1532,7 @@ public final class MainActivity extends Activity {
             if (draft.containsKey("taskId")) {
                 taskId = draft.getLong("taskId");
                 originalTitle = draft.getString("originalTitle");
+                pinned = draft.getBoolean("pinned");
             }
             chosenStartDate = restoreDate(draft.getString("chosenStartDate"));
             dueDate = restoreDate(draft.getString("dueDate"));
@@ -1236,15 +1547,26 @@ public final class MainActivity extends Activity {
                 @Override
                 public void cancel() {
                     if (editing) {
-                        submitEdit(form);
+                        submitEdit();
+                    } else if (captureCalendar != null) {
+                        dateCalendar.dismiss();
                     } else {
-                        super.cancel();
+                        submitCapture(true);
                     }
                 }
 
                 @Override
+                public boolean onKeyUp(int keyCode, KeyEvent event) {
+                    if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
+                        cancel();
+                        return true;
+                    }
+                    return super.onKeyUp(keyCode, event);
+                }
+
+                @Override
                 public boolean dispatchTouchEvent(MotionEvent event) {
-                    return returning || super.dispatchTouchEvent(event);
+                    return returning || captureCalendarClosing || super.dispatchTouchEvent(event);
                 }
             };
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -1261,28 +1583,50 @@ public final class MainActivity extends Activity {
                 taskForm = null;
                 if (!editing) {
                     backgroundWindow.setSoftInputMode(backgroundInputMode);
+                } else if (returning && !isDestroyed()) {
+                    View updatedRow = page.findViewWithTag(taskId);
+                    if (updatedRow != null && updatedRow.getLocalVisibleRect(new Rect())) {
+                        updatedRow.requestFocus();
+                        if (getSystemService(AccessibilityManager.class).isTouchExplorationEnabled()) {
+                            updatedRow.performAccessibilityAction(
+                                    AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+                        }
+                    }
                 }
             });
 
             form.setOrientation(LinearLayout.VERTICAL);
             LinearLayout actions = new LinearLayout(MainActivity.this);
             if (editing) {
-                form.setBackgroundColor(paletteColor(R.attr.paletteScreen));
-                form.addView(editorHeader(R.string.edit_task, view -> submitEdit(form)));
+                form.addView(editorHeader(R.string.tasks, view -> submitEdit(),
+                        headerButton("⋮", R.string.task_options, this::showTaskOptions)));
             }
 
             LinearLayout input = new LinearLayout(MainActivity.this);
             input.setOrientation(LinearLayout.VERTICAL);
-            input.setPadding(dp(20), dp(12), dp(20), dp(20));
+            input.setPadding(dp(editing ? 21 : 20), dp(editing ? 0 : 14),
+                    dp(editing ? 21 : 20), dp(editing ? 22 : 18));
             title = new EditText(MainActivity.this);
             title.setId(R.id.task_title);
-            title.setHint(R.string.task_title);
+            title.setHint(R.string.task_title_hint);
+            title.setContentDescription(getString(R.string.task_title));
             title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
             title.setSingleLine(true);
-            if (!editing) {
-                title.setTextSize(19);
-                title.setMinHeight(dp(48));
-            }
+            title.setFilters(new InputFilter[]{new InputFilter.LengthFilter(
+                    Math.max(80, initialTitle == null ? 0 : initialTitle.length()))});
+            title.setTextSize(editing ? 16 : 18);
+            title.setPaddingRelative(dp(editing ? 8 : 12), 0, dp(editing ? 8 : 12), 0);
+            title.setMinHeight(dp(48));
+            title.setTextColor(paletteColor(R.attr.paletteInk));
+            title.setHintTextColor(paletteColor(R.attr.paletteMuted));
+            GradientDrawable field = rounded(R.attr.paletteScreen, 9);
+            field.setStroke(dp(1), paletteColor(R.attr.paletteLine));
+            GradientDrawable focusedField = rounded(R.attr.paletteScreen, 9);
+            focusedField.setStroke(dp(2), paletteColor(R.attr.paletteAccent));
+            StateListDrawable titleBackground = new StateListDrawable();
+            titleBackground.addState(new int[]{android.R.attr.state_focused}, focusedField);
+            titleBackground.addState(new int[0], field);
+            title.setBackground(titleBackground);
             if (initialTitle != null) {
                 title.setText(initialTitle);
                 title.setSelection(title.length());
@@ -1295,27 +1639,70 @@ public final class MainActivity extends Activity {
                         LinearLayout.LayoutParams.WRAP_CONTENT, 1));
                 ImageButton save = captureButton(R.drawable.ic_save_task, R.string.save_task,
                         10, view -> submitCapture(false));
+                save.setEnabled(!isBlankTitle(title.getText().toString()));
+                save.setAlpha(save.isEnabled() ? 1f : .48f);
+                title.addTextChangedListener(new TextWatcher() {
+                    @Override
+                    public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+
+                    @Override
+                    public void onTextChanged(CharSequence text, int start, int before, int count) {
+                        save.setEnabled(!isBlankTitle(text.toString()));
+                        save.setAlpha(save.isEnabled() ? 1f : .48f);
+                    }
+
+                    @Override
+                    public void afterTextChanged(Editable text) {}
+                });
+                title.setImeOptions(EditorInfo.IME_ACTION_SEND);
+                title.setOnEditorActionListener((view, action, event) -> {
+                    boolean enter = event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER;
+                    if (action != EditorInfo.IME_ACTION_SEND && !enter) return false;
+                    if (save.isEnabled() && (event == null || event.getAction() == KeyEvent.ACTION_DOWN)) {
+                        submitCapture(false);
+                    }
+                    return true;
+                });
                 LinearLayout.LayoutParams square = new LinearLayout.LayoutParams(dp(48), dp(48));
                 square.setMarginStart(dp(10));
                 actions.addView(save, square);
                 addSpaced(input, actions, 0);
             }
 
-            error = label("", 14, R.attr.paletteError, false);
+            error = label("", 13, R.attr.paletteError, false);
             error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             error.setVisibility(View.GONE);
+            title.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
 
-            start = button(R.string.choose_start_date, view -> openStartCalendar(null));
+                @Override
+                public void onTextChanged(CharSequence text, int start, int before, int count) {
+                    error.setVisibility(View.GONE);
+                }
+
+                @Override
+                public void afterTextChanged(Editable text) {}
+            });
+
+            LinearLayout dates = new LinearLayout(MainActivity.this);
+            dates.setOrientation(LinearLayout.VERTICAL);
+            addSpaced(input, dates, editing ? 18 : 10);
+            if (editing) addDivider(dates);
+            start = new TaskDateField(R.string.choose_start_date, R.string.start_date,
+                    editing, view -> openStartCalendar(null));
             updateStartDate();
-            addSpaced(input, start, 12);
+            addFormDate(dates, start, true);
 
-            due = button(R.string.choose_due_date, view -> openDueCalendar(null));
-            due.setText(taskDate(R.string.due_date, dueDate));
-            addSpaced(input, due, 6);
+            due = new TaskDateField(R.string.choose_due_date, R.string.due_date,
+                    editing, view -> openDueCalendar(null));
+            due.setDate(dueDate);
+            addFormDate(dates, due, editing);
             if (editing) {
-                completion = button(R.string.choose_completion_date, view -> openCompletionCalendar(null));
-                completion.setText(taskDate(R.string.completion_date, completionDate));
-                addSpaced(input, completion, 6);
+                completion = new TaskDateField(R.string.choose_completion_date, R.string.completion_date,
+                        true, view -> openCompletionCalendar(null));
+                completion.setDate(completionDate);
+                addFormDate(dates, completion, true);
             }
             addSpaced(input, error, 6);
 
@@ -1333,39 +1720,45 @@ public final class MainActivity extends Activity {
                         }
                     };
             contents.addView(input);
-            if (!editing) {
-                View outside = new View(MainActivity.this);
-                outside.setContentDescription(getString(R.string.close_task_capture));
-                outside.setOnClickListener(view -> submitCapture(true));
-                form.addView(outside, new LinearLayout.LayoutParams(
+            if (editing) {
+                form.addView(contents, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
+            } else {
+                captureContents = contents;
+                captureOutside = new View(MainActivity.this);
+                captureOutside.setContentDescription(getString(R.string.close_task_capture));
+                captureOutside.setOnClickListener(view -> dialog.cancel());
+                form.addView(captureOutside, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
                 contents.setBackground(Palette.sheetSurface(MainActivity.this));
+                // Both surfaces share a bottom anchor while the calendar slides away.
+                captureSheet = new FrameLayout(MainActivity.this);
+                captureSheet.addView(contents, new FrameLayout.LayoutParams(
+                        MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM));
+                form.addView(captureSheet, MATCH_PARENT, WRAP_CONTENT);
             }
-            form.addView(contents, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    editing ? 0 : LinearLayout.LayoutParams.WRAP_CONTENT, editing ? 1 : 0));
-            dialog.setContentView(form);
             Window window = dialog.getWindow();
-            applyWindowInsets(window, form);
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            window.setLayout(MATCH_PARENT, MATCH_PARENT);
             if (editing) {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                window.setWindowAnimations(0);
+                transition = installEditor(dialog, form);
+                form.setFocusableInTouchMode(true);
+                form.requestFocus();
             } else {
-                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                window.setDimAmount(0.36f);
-                window.setWindowAnimations(
-                        ValueAnimator.areAnimatorsEnabled() ? R.style.MonthPickerAnimation : 0);
+                dialog.setContentView(form);
+                applyWindowInsets(window, form);
+                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                window.setLayout(MATCH_PARENT, MATCH_PARENT);
+                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                form.setBackgroundColor(0x5C000000);
+                window.setWindowAnimations(0);
+                int keyboard = draft == null ? WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                        : WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED;
+                window.setSoftInputMode(keyboard | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+                title.requestFocus();
             }
-            title.requestFocus();
-            int keyboard = draft != null ? WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED
-                    : editing ? WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
-                    : WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE;
-            window.setSoftInputMode(keyboard | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             dialog.show();
-            if (row != null && ValueAnimator.areAnimatorsEnabled()) {
-                OneShotPreDrawListener.add(form, () -> animateEditor(form, row, true, dialog, 1f));
+            if (editing && ValueAnimator.areAnimatorsEnabled()) {
+                OneShotPreDrawListener.add(transition, () -> transition.play(row, false, true, null));
+            } else if (!editing && (draft == null || draft.getInt("activePicker") == 0)) {
+                slideInSheet(contents);
             }
             if (draft != null) {
                 int picker = draft.getInt("activePicker");
@@ -1379,7 +1772,11 @@ public final class MainActivity extends Activity {
             }
         }
 
-        private void submitEdit(View form) {
+        private void submitEdit() {
+            submitEdit(null);
+        }
+
+        private void submitEdit(Boolean newPinned) {
             if (returning) {
                 return;
             }
@@ -1389,18 +1786,36 @@ public final class MainActivity extends Activity {
                 return;
             }
             String newTitle = enteredTitle.equals(originalTitle) ? null : enteredTitle.trim();
-            if (!save(newTitle)) {
+            if (!save(newTitle, newPinned)) {
                 return;
             }
+            finishEdit();
+        }
+
+        private void showTaskOptions(View anchor) {
+            if (returning) return;
+            PopupMenu menu = new PopupMenu(MainActivity.this, anchor, Gravity.END);
+            if (completionDate == null) {
+                menu.getMenu().add(pinned ? R.string.unpin_task : R.string.pin_task)
+                        .setOnMenuItemClickListener(item -> {
+                            submitEdit(!pinned);
+                            return true;
+                        });
+            }
+            menu.getMenu().add(R.string.delete).setOnMenuItemClickListener(item -> {
+                confirmTaskDeletion(Collections.singleton(taskId), () -> {
+                    dialog.dismiss();
+                    navigation.crossfade(MainActivity.this::showDay);
+                });
+                return true;
+            });
+            menu.show();
+        }
+
+        private void finishEdit() {
             returning = true;
             getSystemService(InputMethodManager.class).hideSoftInputFromWindow(title.getWindowToken(), 0);
-            showDay();
-            if (ValueAnimator.areAnimatorsEnabled()) {
-                OneShotPreDrawListener.add(page, () ->
-                        animateEditor(form, page.findViewWithTag(taskId), false, dialog, 1f));
-            } else {
-                dialog.dismiss();
-            }
+            returnFromEditor(transition, dialog, taskId, false);
         }
 
         private void submitCapture(boolean closeSheet) {
@@ -1413,7 +1828,7 @@ public final class MainActivity extends Activity {
                 }
                 return;
             }
-            if (!save(enteredTitle.trim())) {
+            if (!save(enteredTitle.trim(), null)) {
                 return;
             }
             if (closeSheet) {
@@ -1422,10 +1837,9 @@ public final class MainActivity extends Activity {
                 chosenStartDate = null;
                 dueDate = null;
                 updateStartDate();
-                due.setText(taskDate(R.string.due_date, null));
+                due.setDate(null);
                 error.setVisibility(View.GONE);
                 title.setText("");
-                title.setError(null);
                 title.requestFocus();
             }
             showDay();
@@ -1438,7 +1852,8 @@ public final class MainActivity extends Activity {
 
         private void showTitleError() {
             title.requestFocus();
-            title.setError(getString(R.string.title_required));
+            error.setText(R.string.title_required);
+            showTaskError();
         }
 
         Bundle saveDraft() {
@@ -1447,6 +1862,7 @@ public final class MainActivity extends Activity {
             if (taskId != null) {
                 draft.putLong("taskId", taskId);
                 draft.putString("originalTitle", originalTitle);
+                draft.putBoolean("pinned", pinned);
             }
             if (chosenStartDate != null) {
                 draft.putString("chosenStartDate", chosenStartDate.toString());
@@ -1457,7 +1873,7 @@ public final class MainActivity extends Activity {
             if (completionDate != null) {
                 draft.putString("completionDate", completionDate.toString());
             }
-            if (activePicker != 0 && dateCalendar != null) {
+            if (activePicker != 0 && dateCalendar != null && !captureCalendarClosing) {
                 draft.putInt("activePicker", activePicker);
                 draft.putBundle("calendar", dateCalendar.savePosition());
             }
@@ -1473,7 +1889,7 @@ public final class MainActivity extends Activity {
         }
 
         void updateStartDate() {
-            start.setText(taskDate(R.string.start_date, effectiveStartDate()));
+            start.setDate(effectiveStartDate());
         }
 
         private void openStartCalendar(Bundle position) {
@@ -1484,29 +1900,24 @@ public final class MainActivity extends Activity {
         }
 
         private void openDueCalendar(Bundle position) {
-            LocalDate initial = dueDate == null ? effectiveStartDate() : dueDate;
-            openCalendar(R.string.choose_due_date, initial, picked -> {
+            openCalendar(R.string.choose_due_date, dueDate, picked -> {
                 dueDate = picked;
-                due.setText(taskDate(R.string.due_date, dueDate));
+                due.setDate(dueDate);
             }, dueDate != null, position);
         }
 
         private void openCompletionCalendar(Bundle position) {
-            LocalDate today = LocalDate.now();
-            LocalDate start = effectiveStartDate();
-            LocalDate initial = completionDate;
-            if (initial == null) {
-                initial = start.isAfter(today) ? start : today;
-            }
-            openCalendar(R.string.choose_completion_date, initial, picked -> {
+            openCalendar(R.string.choose_completion_date, completionDate, picked -> {
                 completionDate = picked;
-                completion.setText(taskDate(R.string.completion_date, completionDate));
+                completion.setDate(completionDate);
             }, completionDate != null, position);
         }
 
         private void openCalendar(int caption, LocalDate initial, Consumer<LocalDate> updateDate,
                                   boolean canClear, Bundle position) {
+            if (activePicker != 0) return;
             Consumer<LocalDate> selectDate = picked -> {
+                if (captureCalendarClosing) return;
                 updateDate.accept(picked);
                 error.setVisibility(View.GONE);
             };
@@ -1515,37 +1926,144 @@ public final class MainActivity extends Activity {
                     ? () -> null : this::effectiveStartDate;
             dateCalendar = new MonthCalendar(MainActivity.this, initial, LocalDate.now(), position,
                     earliestDate, caption == R.string.choose_completion_date);
-            dateCalendar.show(caption, selectDate, () -> {
+            TaskDateField trigger = caption == R.string.choose_start_date ? start
+                    : caption == R.string.choose_due_date ? due : completion;
+            Runnable restoreField = () -> {
                 activePicker = 0;
                 dateCalendar = null;
-            }, canClear ? () -> selectDate.accept(null) : null);
+                trigger.restoreNavigationFocus();
+            };
+            Runnable clear = canClear ? () -> selectDate.accept(null) : null;
+            if (taskId != null) {
+                dateCalendar.show(caption, selectDate, restoreField, clear);
+                return;
+            }
+
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(title.getWindowToken(), 0);
+            captureContents.animate().cancel();
+            captureContents.setTranslationY(0);
+            captureContents.setVisibility(View.GONE);
+            captureOutside.setContentDescription(getString(R.string.close_calendar));
+            captureCalendar = new ScrollView(MainActivity.this);
+            captureCalendar.setBackground(Palette.sheetSurface(MainActivity.this));
+            captureCalendar.addView(dateCalendar.createContent(caption, selectDate,
+                    () -> closeCaptureCalendar(restoreField), clear));
+            captureSheet.addView(captureCalendar, new FrameLayout.LayoutParams(
+                    MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM));
+            dateCalendar.focusDate();
+            slideInSheet(captureCalendar);
         }
 
-        private String taskDate(int field, LocalDate date) {
-            return getString(field, date == null ? getString(R.string.date_not_set)
-                    : format(date, FormatStyle.LONG));
+        private void closeCaptureCalendar(Runnable restoreField) {
+            if (captureCalendarClosing) return;
+            captureCalendarClosing = true;
+            Runnable finish = () -> {
+                captureSheet.removeView(captureCalendar);
+                captureCalendar = null;
+                captureCalendarClosing = false;
+                captureContents.setVisibility(View.VISIBLE);
+                captureOutside.setContentDescription(getString(R.string.close_task_capture));
+                restoreField.run();
+            };
+            if (!ValueAnimator.areAnimatorsEnabled() || captureCalendar.getHeight() == 0) {
+                finish.run();
+                return;
+            }
+
+            captureContents.setAlpha(0);
+            captureContents.setTranslationY(dp(10));
+            captureContents.setVisibility(View.VISIBLE);
+            captureContents.animate().alpha(1).translationY(0).setDuration(SHEET_SLIDE_DURATION)
+                    .setInterpolator(AnimationUtils.loadInterpolator(MainActivity.this,
+                            R.interpolator.prototype_ease_out)).start();
+            captureCalendar.animate().cancel();
+            captureCalendar.animate().translationY(captureCalendar.getHeight())
+                    .setDuration(SHEET_SLIDE_DURATION)
+                    .setInterpolator(AnimationUtils.loadInterpolator(MainActivity.this,
+                            R.interpolator.prototype_ease_in))
+                    .withEndAction(finish).start();
         }
 
-        private boolean save(String newTitle) {
+        private boolean save(String newTitle, Boolean newPinned) {
             try {
                 TodoStore.DateUpdate result = taskId == null
                         ? store.add(newTitle, effectiveStartDate(), dueDate)
                         : store.editTask(taskId, newTitle, effectiveStartDate(), dueDate,
-                                completionDate, LocalDate.now());
+                                completionDate, LocalDate.now(), newPinned);
                 switch (result) {
                     case SAVED -> { return true; }
-                    case DUE_BEFORE_START -> error.setText(R.string.due_before_start);
-                    case COMPLETION_BEFORE_START -> error.setText(R.string.completion_before_start);
-                    case COMPLETION_IN_FUTURE -> error.setText(R.string.completion_in_future);
+                    case DUE_BEFORE_START -> showDateError(due, R.string.due_before_start);
+                    case COMPLETION_BEFORE_START ->
+                            showDateError(completion, R.string.completion_before_start);
+                    case COMPLETION_IN_FUTURE ->
+                            showDateError(completion, R.string.completion_in_future);
                 }
             } catch (SQLiteException failure) {
-                error.setText(taskId == null ? R.string.task_add_failed : R.string.task_edit_failed);
+                error.setText(newPinned != null ? R.string.task_pin_failed
+                        : taskId == null ? R.string.task_add_failed : R.string.task_edit_failed);
             }
             updateStartDate();
+            showTaskError();
+            return false;
+        }
+
+        private void showTaskError() {
             error.setVisibility(View.VISIBLE);
             OneShotPreDrawListener.add(error, () -> error.requestRectangleOnScreen(
                     new Rect(0, 0, error.getWidth(), error.getHeight()), true));
-            return false;
+        }
+
+        private void showDateError(TaskDateField field, int message) {
+            error.setText(message);
+            field.restoreNavigationFocus();
+        }
+    }
+
+    private final class TaskDateField extends LinearLayout {
+        private final int description;
+        private final TextView value;
+
+        TaskDateField(int caption, int description, boolean editing, View.OnClickListener action) {
+            super(MainActivity.this);
+            this.description = description;
+            setGravity(Gravity.CENTER_VERTICAL);
+            setMinimumHeight(dp(editing ? 54 : 42));
+            setPaddingRelative(dp(4), dp(4), dp(4), dp(4));
+            setBackground(pressBackground(editing ? R.attr.paletteScreen : R.attr.paletteSurface,
+                    editing ? 0 : 8));
+            setOnClickListener(action);
+            setFocusable(true);
+            TextView name = label(getString(caption), 14, R.attr.paletteInk, false);
+            name.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(name, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+            value = label("", 14, R.attr.paletteAccent, false);
+            value.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            value.setGravity(Gravity.END);
+            value.setPaddingRelative(dp(5), 0, 0, 0);
+            addView(value, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+            TextView chevron = label("›", 14, R.attr.paletteInk, false);
+            chevron.setPaddingRelative(dp(5), 0, 0, 0);
+            chevron.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(chevron);
+        }
+
+        @Override
+        public CharSequence getAccessibilityClassName() {
+            return Button.class.getName();
+        }
+
+        void restoreNavigationFocus() {
+            // Touch-mode input focus would consume the first tap on an unfocused date field.
+            requestFocus();
+            if (getSystemService(AccessibilityManager.class).isTouchExplorationEnabled()) {
+                performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+            }
+        }
+
+        void setDate(LocalDate date) {
+            String text = date == null ? getString(R.string.date_not_set) : format(date, FormatStyle.LONG);
+            value.setText(text);
+            setContentDescription(getString(description, text));
         }
     }
 
@@ -1565,10 +2083,15 @@ public final class MainActivity extends Activity {
     }
 
     private Button button(int text, View.OnClickListener action) {
-        Button button = new Button(this);
+        Button button = new Button(this, null, android.R.attr.borderlessButtonStyle);
         button.setText(text);
+        button.setMinHeight(dp(42));
+        button.setMinimumHeight(dp(42));
+        button.setPaddingRelative(dp(11), 0, dp(11), 0);
         button.setAllCaps(false);
-        button.setTextColor(paletteColor(R.attr.paletteAccent));
+        button.setTextSize(14);
+        button.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled}, {}},
+                new int[]{paletteColor(R.attr.paletteMuted), paletteColor(R.attr.paletteAccent)}));
         button.setOnClickListener(action);
         return button;
     }
@@ -1588,6 +2111,53 @@ public final class MainActivity extends Activity {
         button.setContentDescription(getString(description));
         button.setOnClickListener(action);
         return button;
+    }
+
+    private GradientDrawable rounded(int fill, int radius) {
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(paletteColor(fill));
+        background.setCornerRadius(dp(radius));
+        return background;
+    }
+
+    private RippleDrawable pressBackground(int fill, int radius) {
+        return new RippleDrawable(ColorStateList.valueOf(paletteColor(R.attr.paletteWash)),
+                rounded(fill, radius), null);
+    }
+
+    private LinearLayout panel(int fill) {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackground(rounded(fill, 14));
+        panel.setPadding(dp(14), dp(8), dp(14), dp(12));
+        return panel;
+    }
+
+    private void addDivider(LinearLayout container) {
+        View divider = new View(this);
+        divider.setBackgroundColor(paletteColor(R.attr.paletteLine));
+        container.addView(divider, MATCH_PARENT, dp(1));
+    }
+
+    private void addFormDate(LinearLayout container, TaskDateField date, boolean divider) {
+        addSpaced(container, date, 0);
+        if (divider) addDivider(container);
+    }
+
+    private void slideInSheet(View surface) {
+        if (!ValueAnimator.areAnimatorsEnabled()) return;
+        OneShotPreDrawListener.add(surface, () -> {
+            surface.setTranslationY(surface.getHeight());
+            surface.animate().translationY(0).setDuration(SHEET_SLIDE_DURATION)
+                    .setInterpolator(AnimationUtils.loadInterpolator(this, R.interpolator.prototype_ease_out))
+                    .start();
+        });
+    }
+
+    private String formatDayHeading(LocalDate day) {
+        Locale locale = getResources().getConfiguration().getLocales().get(0);
+        return day.format(DateTimeFormatter.ofPattern(
+                DateFormat.getBestDateTimePattern(locale, "EEEE MMMM d"), locale));
     }
 
     private void addSpaced(LinearLayout parent, View view, int margin) {

@@ -1,5 +1,7 @@
 package com.yiweiboi.todo;
 
+import static org.hamcrest.Matchers.not;
+import static androidx.test.espresso.matcher.ViewMatchers.isChecked;
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.action.ViewActions.closeSoftKeyboard;
@@ -16,6 +18,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static com.yiweiboi.todo.CalendarActions.chooseDate;
 import static com.yiweiboi.todo.NavigationActions.openDestination;
 import static com.yiweiboi.todo.NavigationActions.withReviewDate;
@@ -47,8 +50,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.FormatStyle;
 import java.time.temporal.TemporalAdjusters;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -91,8 +92,9 @@ public class BackupWorkflowTest {
                 addTask(deletedSecond, start, null);
                 onView(withText(deletedFirst)).perform(scrollTo(), longClick());
                 tap(deletedSecond);
-                tap("Delete");
-                onView(withText("Delete")).inRoot(isDialog()).perform(click());
+                onView(withContentDescription("Selection options")).perform(scrollTo(), click());
+                onView(withText("Delete")).perform(click());
+                onView(withText("Confirm Delete")).inRoot(isDialog()).perform(click());
                 chooseDate(LocalDate.now(), completion);
                 tap("Daily Entry");
                 onView(isAssignableFrom(EditText.class)).inRoot(isDialog())
@@ -111,7 +113,7 @@ public class BackupWorkflowTest {
                 waitForText("Backup exported.");
                 onView(withText("OK")).inRoot(isDialog()).perform(click());
                 tap("Back");
-                onView(withText(format(completion, FormatStyle.MEDIUM))).check(matches(isDisplayed()));
+                onView(withText(CalendarActions.dayHeading(completion))).check(matches(isDisplayed()));
             }
 
             clearFixtureDatabase(context, databaseDirectory);
@@ -129,13 +131,17 @@ public class BackupWorkflowTest {
                 onView(withText(unfinished)).check(isAbove(withText(completedLast)));
                 onView(withText(completedLast)).check(isAbove(withText(task)));
                 assertTaskText(task, "Completed Late");
-                assertTaskText(task, "Start Date: " + format(start, FormatStyle.MEDIUM));
-                assertTaskText(task, "Due Date: " + format(due, FormatStyle.MEDIUM));
-                assertTaskText(task, "Completion Date: " + format(completion, FormatStyle.MEDIUM));
-                assertTaskText(unfinished, "Incomplete");
+                TaskFormActions.openTaskEditor(task);
+                assertEditorDate("Start Date: ", start);
+                assertEditorDate("Due Date: ", due);
+                assertEditorDate("Completion Date: ", completion);
+                EditorActions.saveAndReturn();
+                onView(TaskFormActions.taskCheck(unfinished)).perform(scrollTo()).check(matches(not(isChecked())));
                 onView(withText(deletedFirst)).check(doesNotExist());
                 onView(withText(deletedSecond)).check(doesNotExist());
-                taskText(unfinished, "Due Date: " + format(due, FormatStyle.MEDIUM)).check(doesNotExist());
+                TaskFormActions.openTaskEditor(unfinished);
+                onView(withContentDescription("Due Date: Not set")).inRoot(isDialog()).check(matches(isDisplayed()));
+                EditorActions.saveAndReturn();
                 onView(withText(daily)).perform(scrollTo()).check(matches(isDisplayed()));
                 chooseDate(completion, completion.minusDays(1));
                 assertTaskText(task, "Overdue");
@@ -143,7 +149,7 @@ public class BackupWorkflowTest {
                 onView(isAssignableFrom(EditText.class)).check(matches(withText(weekly)));
                 onView(withReviewDate(completion)).perform(click());
                 assertTaskText(task, "Completed Late");
-                assertTaskText(unfinished, "Incomplete");
+                onView(TaskFormActions.taskCheck(unfinished)).perform(scrollTo()).check(matches(not(isChecked())));
                 onView(withText(daily)).perform(scrollTo()).check(matches(isDisplayed()));
             }
         } finally {
@@ -180,6 +186,11 @@ public class BackupWorkflowTest {
         TaskFormActions.tapOutsideCapture();
     }
 
+    private void assertEditorDate(String label, LocalDate date) {
+        onView(withContentDescription(label + TaskFormActions.fullTaskDate(date))).inRoot(isDialog())
+                .perform(scrollTo()).check(matches(isDisplayed()));
+    }
+
     private void assertTaskText(String title, String text) {
         taskText(title, text).perform(scrollTo()).check(matches(isDisplayed()));
     }
@@ -189,9 +200,6 @@ public class BackupWorkflowTest {
                 hasDescendant(withText(title))))));
     }
 
-    private String format(LocalDate day, FormatStyle style) {
-        return day.format(DateTimeFormatter.ofLocalizedDate(style));
-    }
 
     private void tap(String text) {
         onView(withText(text)).perform(scrollTo(), click());

@@ -45,8 +45,11 @@
     <string name="add_task">Add task</string>
     <string name="save_task">Save task</string>
     <string name="close_task_capture">Save and close task capture</string>
+    <string name="close_calendar">Close date picker</string>
+    <string name="confirm_delete">Confirm Delete</string>
     <string name="add">Add</string>
     <string name="task_title">Task title</string>
+    <string name="task_title_hint">What needs doing?</string>
     <string name="title_required">Enter a task title</string>
     <string name="no_tasks">No tasks for this day.</string>
     <string name="incomplete">Incomplete</string>
@@ -81,9 +84,26 @@
     <string name="tasks_selected">%d selected</string>
     <string name="exit_selection_symbol" translatable="false">×</string>
     <string name="exit_selection">Exit selection</string>
+    <string name="selection_options">Selection options</string>
+    <string name="select_all">Select all</string>
+    <string name="task_options">Task options</string>
+    <string name="pin_task">Pin to top</string>
+    <string name="task_pinned">Pinned</string>
+    <string name="unpin_task">Unpin</string>
+    <string name="task_pin_failed">Could not update the task pin. Try again.</string>
     <string name="undo_completion">Undo completion</string>
     <string name="completion_before_start">Completion Date cannot be before Start Date</string>
     <string name="completion_in_future">Completion Date cannot be in the future</string>
+    <string name="close_menu">Close navigation menu</string>
+    <string name="write_daily_entry">Write entry</string>
+    <string name="weekly_note">This week</string>
+    <string name="autosaved">Autosaved</string>
+    <string name="daily_review">Daily Review</string>
+    <string name="local_backup">Local backup</string>
+    <string name="add_inline">＋ Add</string>
+    <string name="tasks_remaining">· %d</string>
     <string name="select_task">Select task</string>
+    <string name="no_review_daily_entry">No Daily Entry for this day.</string>
+    <string name="view_date">View</string>
     <string name="task_control_label" translatable="false">%1$s, %2$s</string>
 </resources>
