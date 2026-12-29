@@ -5,11 +5,27 @@
 
 ## Git workflow
 
-- Create a temporary local branch from an up-to-date `main` for each implementation issue. Name it `issue-<number>/<short-kebab-case-description>`, for example `issue-42/fix-overdue-status`.
-- The agent may stage and commit on the temporary branch without asking for approval. Stage only individual file paths or selected hunks. Bulk staging is prohibited, including `git add -A`, `git add --all`, `git add .`, `git add -u` without file paths, directory paths, wildcards, and `git commit -a`.
-- Keep each commit limited to the current issue, including when the index already contains staged changes. Make each commit independently verifiable and keep a fix with its regression test. Follow the [commit message format](docs/agents/git-workflow.md).
-- Before merging into `main` or pushing to a remote, summarize the full branch changes, report checks and results, and identify gaps. Obtain the user's approval. One approval may cover both actions.
-- Delete the temporary local branch after successfully pushing `main` with the issue changes.
+- Create temporary local branches from an up-to-date `main`.
+  - For a spec, use `spec-<number>/<short-kebab-case-description>`
+    and reuse the branch for all its child issues.
+  - For standalone tasks, with or without a GitHub issue, use
+    `task/<short-kebab-case-description>`.
+
+- The agent may stage and commit on temporary branches without
+  user approval. Stage only individual file paths or selected hunks.
+  Bulk staging is prohibited, including `git add -A`, `git add --all`,
+  `git add .`, `git add -u` without file paths, directory paths,
+  wildcards, and `git commit -a`.
+
+- Default to one independently verifiable commit per issue or
+  standalone task. Keep a fix and its regression test together.
+  Follow the [commit message format](docs/agents/git-workflow.md).
+
+- Merge into `main` or push to a remote only when explicitly
+  requested by the user. Do not prompt for approval proactively.
+
+- Preserve individual commits when merging. Delete the temporary
+  local branch after successfully pushing `main` with its changes.
 
 ## Agent skills
 
